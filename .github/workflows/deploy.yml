@@ -1,0 +1,58 @@
+# ينشر الموقع على GitHub Pages مع كل push على main.
+# بيكتب config.js من متغيرات المستودع (Settings > Secrets and variables > Actions > Variables).
+name: Deploy
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  pages: write
+  id-token: write
+
+concurrency:
+  group: pages
+  cancel-in-progress: true
+
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Write config.js
+        env:
+          SUPABASE_URL: ${{ vars.SUPABASE_URL }}
+          SUPABASE_ANON_KEY: ${{ vars.SUPABASE_ANON_KEY }}
+          TURNSTILE_SITE_KEY: ${{ vars.TURNSTILE_SITE_KEY }}
+          SITE_URL: ${{ vars.SITE_URL }}
+        run: |
+          node -e '
+            const c = {
+              SUPABASE_URL: process.env.SUPABASE_URL || "",
+              SUPABASE_ANON_KEY: process.env.SUPABASE_ANON_KEY || "",
+              TURNSTILE_SITE_KEY: process.env.TURNSTILE_SITE_KEY || "",
+              SITE_URL: process.env.SITE_URL || ""
+            };
+            require("fs").writeFileSync("config.js", "window.LAMHA_CONFIG = " + JSON.stringify(c, null, 2) + ";\n");
+          '
+          if [ -z "$SUPABASE_URL" ]; then echo "::warning::SUPABASE_URL is empty, the site will run in demo mode"; fi
+
+      - name: Build site folder
+        run: |
+          mkdir -p _site
+          cp index.html advertiser.html admin.html config.js _site/
+          cp -r assets _site/
+          touch _site/.nojekyll
+
+      - uses: actions/configure-pages@v5
+      - uses: actions/upload-pages-artifact@v3
+        with:
+          path: _site
+      - id: deployment
+        uses: actions/deploy-pages@v4

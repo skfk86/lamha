@@ -1,0 +1,508 @@
+<!doctype html>
+<html lang="ar" dir="rtl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>لمحة | شوف إعلانات محلات ولايتك واكسب نصيبك</title>
+<meta name="description" content="لمحة: شوف إعلان محل سوداني 15 ثانية، جاوب سؤال واحد، وخد 40% من اللي دفعه المعلن.">
+<meta name="theme-color" content="#a3173a">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Ccircle cx='16' cy='16' r='12' fill='none' stroke='%23a3173a' stroke-width='5' stroke-dasharray='56 80' transform='rotate(-90 16 16)'/%3E%3C/svg%3E">
+<link rel="stylesheet" href="assets/lamha.css">
+<style>
+  /* ---- الصفحة الأولى ---- */
+  .hero { display: grid; gap: 26px; padding: 18px 0 8px; }
+  .hero h1 { font-size: clamp(28px, 7.4vw, 44px); line-height: 1.25; font-weight: 700; letter-spacing: -.3px; margin: 0; }
+  .hero p.lead { font-size: 17px; color: var(--muted); margin: 12px 0 0; max-width: 34ch; }
+  .demo-card { background: var(--surface); border-radius: 24px; box-shadow: var(--shadow); padding: 14px; position: relative; overflow: hidden; }
+  .demo-card .ad { border-radius: 16px; overflow: hidden; aspect-ratio: 16/9; background: linear-gradient(135deg, #7a1430, #a3173a 55%, #c98a12); display: grid; place-items: center; color: #fff; text-align: center; padding: 14px; }
+  .demo-card .ad b { font-family: var(--display); font-size: 34px; display: block; line-height: 1.1; }
+  .demo-card .ad span { opacity: .85; font-size: 14px; }
+  .demo-card .foot { display: flex; align-items: center; gap: 14px; padding: 14px 4px 4px; }
+  .demo-card .ring { width: 74px; height: 74px; margin: 0; flex: none; }
+  .demo-card .ring .label b { font-size: 28px; }
+  .demo-card .earn { font-family: var(--display); color: var(--gold); font-size: 26px; opacity: 0; transform: translateY(6px); transition: .5s var(--ease); }
+  .demo-card.won .earn { opacity: 1; transform: none; }
+  @media (min-width: 820px) {
+    .page.landing { max-width: 1000px; }
+    .hero { grid-template-columns: 1.1fr .9fr; align-items: center; padding-top: 40px; }
+  }
+  .steps { display: grid; gap: 10px; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); }
+  .steps .panel { display: grid; gap: 6px; }
+  .steps .n { width: 30px; height: 30px; border-radius: 50%; background: var(--brand-soft); color: var(--brand); display: grid; place-items: center; font-weight: 700; }
+  .land-grid { display: grid; gap: 14px; }
+  @media (min-width: 820px) { .land-grid { grid-template-columns: 1fr 1fr; align-items: start; } }
+
+  /* ---- داخل التطبيق ---- */
+  .bal-pill { display: inline-flex; align-items: center; gap: 6px; background: var(--gold-soft); color: var(--gold); border-radius: 999px; padding: 6px 12px; font-family: var(--display); font-size: 18px; border: 0; cursor: pointer; }
+  .bal-pill svg { width: 18px; height: 18px; }
+  .slots { display: flex; gap: 6px; }
+  .slots i { width: 100%; height: 8px; border-radius: 999px; background: var(--bg-2); }
+  .slots i.on { background: var(--gold); }
+  .balance-hero { display: grid; gap: 4px; }
+  .balance-hero .money { font-size: 46px; }
+  .ad-card { display: grid; grid-template-columns: 92px 1fr; gap: 12px; align-items: center; padding: 10px; }
+  .ad-card img, .ad-card .ph { width: 92px; height: 70px; object-fit: cover; border-radius: 12px; background: var(--bg-2); }
+  .ad-card h3 { margin: 0 0 2px; font-size: 15.5px; }
+  .ad-card .row { margin-top: 6px; }
+  .watch-media { border-radius: 16px; overflow: hidden; background: var(--bg-2); margin-bottom: 12px; }
+  .watch-media img { width: 100%; max-height: 46dvh; object-fit: contain; background: #000; }
+  .opts { display: grid; gap: 10px; margin-top: 12px; }
+  .opts button { justify-content: flex-start; padding: 0 18px; }
+  .trust { display: flex; align-items: center; gap: 12px; }
+  .trust .bar { flex: 1; }
+</style>
+</head>
+<body>
+<div class="app">
+  <header class="topbar">
+    <button class="icon-btn menu-btn hidden" id="menuBtn" aria-label="القائمة"></button>
+    <a class="wordmark" href="#home">لمحة<i></i></a>
+    <span class="grow"></span>
+    <button class="bal-pill hidden" id="balPill" aria-label="رصيدك المتاح"></button>
+    <button class="icon-btn" id="themeBtn" aria-label="تبديل الوضع الليلي"></button>
+  </header>
+  <main class="page" id="main"><div class="spinner" aria-label="بيحمّل"></div></main>
+</div>
+
+<div class="scrim" id="scrim"></div>
+<nav class="drawer" id="drawer" aria-label="القائمة الجانبية"></nav>
+<nav class="tabbar hidden" id="tabbar" aria-label="التنقل"></nav>
+
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+<script src="config.js"></script>
+<script src="assets/core.js"></script>
+<script src="assets/content.js"></script>
+<script>
+(function () {
+  "use strict";
+  const L = window.Lamha, $ = L.$, $$ = L.$$, esc = L.esc;
+  const main = $("#main");
+  let api, D = null, inApp = false, publicSettings = null;
+
+  $("#menuBtn").innerHTML = L.icon("menu");
+  const setThemeIcon = () => { $("#themeBtn").innerHTML = L.icon(L.theme.get() === "dark" ? "sun" : "moon"); };
+  setThemeIcon();
+  $("#themeBtn").onclick = () => { L.theme.toggle(); setThemeIcon(); };
+  $("#menuBtn").onclick = () => L.drawer.open();
+  $("#scrim").onclick = () => L.drawer.close();
+  $("#balPill").onclick = () => go("wallet");
+
+  const TABS = [["home", "home", "الرئيسية"], ["stats", "chart", "إحصائياتي"], ["wallet", "wallet", "المحفظة"], ["settings", "gear", "الإعدادات"]];
+  const NAV = [["home", "home", "الرئيسية"], ["stats", "chart", "إحصائياتي"], ["wallet", "wallet", "المحفظة"], ["invite", "gift", "ادعُ صحابك"],
+    ["settings", "gear", "الإعدادات"], "-", ["how", "coins", "كيف نربح"], ["about", "info", "عن لمحة"], ["terms", "doc", "الشروط والخصوصية"]];
+
+  function go(v) { if (location.hash !== "#" + v) location.hash = v; else route(); L.drawer.close(); }
+  window.addEventListener("hashchange", () => route());
+
+  /* ================= الصفحة الأولى (قبل الدخول) ================= */
+  async function landing() {
+    inApp = false;
+    $("#tabbar").classList.add("hidden"); $("#menuBtn").classList.add("hidden"); $("#balPill").classList.add("hidden");
+    main.className = "page landing";
+    let st = null;
+    try { st = await api.publicStats(); } catch {}
+    publicSettings = st ? { reward_micros: st.reward_micros, daily_cap: st.daily_cap, viewer_share_pct: 40, hold_days: 7 } : null;
+    main.innerHTML = `
+      <section class="hero view">
+        <div>
+          <h1>شوف إعلان محل من ولايتك، جاوب سؤال واحد، وخد نصيبك من القروش.</h1>
+          <p class="lead">المحلات السودانية بتدفع عشان تشوف إعلاناتها. إنت بتاخد ${publicSettings ? publicSettings.viewer_share_pct : 40}% من كل مشاهدة، بحد ${st ? st.daily_cap : 5} إعلانات في اليوم.</p>
+          <div class="row" style="margin-top:18px">
+            <a class="btn" href="#auth">ابدأ هسه</a>
+            <a class="btn ghost" href="advertiser.html">عندك محل؟ أعلن معانا</a>
+          </div>
+        </div>
+        <div class="demo-card" id="demoCard" aria-hidden="true">
+          <div class="ad"><div><b>عطور الواحة</b><span>خصم 20% على العود لحدي آخر الشهر</span></div></div>
+          <div class="foot">
+            ${ringHtml(15, "ثانية")}
+            <div style="flex:1"><div class="small muted">بعد ما العداد يكمل بيجيك سؤال:</div><b>كم نسبة الخصم؟</b></div>
+            <span class="earn num">+${L.usd(st ? st.reward_micros : 1600, 4)}</span>
+          </div>
+        </div>
+      </section>
+
+      <div class="section-title"><h2>كيف بتشتغل</h2></div>
+      <div class="steps">
+        <div class="panel"><span class="n">1</span><h3>افتح الإعلان</h3><p class="muted small">صورة وكلام قصير من محل حقيقي، مدته ${15} ثانية.</p></div>
+        <div class="panel"><span class="n">2</span><h3>جاوب السؤال</h3><p class="muted small">السؤال إجابته في الإعلان نفسه. الإجابة الصاح بس بتتحسب.</p></div>
+        <div class="panel"><span class="n">3</span><h3>اسحب قروشك</h3><p class="muted small">الرصيد بيفضل 7 أيام للمراجعة، وبعدها تسحبه USDT أو بنكك.</p></div>
+      </div>
+
+      <div class="section-title"><h2>بصراحة</h2></div>
+      <div class="land-grid">
+        <div class="panel">${L.content.how(publicSettings)}
+          ${st ? `<div class="stats" style="margin-top:16px">
+            <div class="stat"><b class="num">${L.int(st.views)}</b><span>مشاهدة مؤكدة لحدي هسه</span></div>
+            <div class="stat"><b class="num">${L.usd(st.paid_out_micros, 2)}</b><span>اتدفعت للمشاهدين</span></div></div>` : ""}
+        </div>
+        <div id="authBox"></div>
+      </div>
+      <p class="small muted" style="text-align:center;margin-top:28px">
+        <a href="#" data-doc="terms">الشروط والخصوصية</a> &nbsp;|&nbsp; <a href="advertiser.html">للمعلنين</a></p>`;
+    playDemo();
+    $$("[data-doc]", main).forEach((a) => (a.onclick = (e) => { e.preventDefault(); docSheet(a.dataset.doc); }));
+    if (st && st.require_invite) {
+      const hint = document.createElement("p");
+      hint.className = "small muted"; hint.style.margin = "0 4px 10px";
+      hint.textContent = "التسجيل حاليا بالدعوة بس. لو عندك رابط من صاحبك افتحه، والكود بيتكتب براه.";
+      $("#authBox").before(hint);
+    }
+    L.renderAuth($("#authBox"), { role: "viewer", page: "index.html", onOpen: docSheet });
+    if (location.hash === "#auth") setTimeout(() => $("#authBox").scrollIntoView({ behavior: "smooth", block: "start" }), 120);
+  }
+
+  function ringHtml(n, unit) {
+    return `<div class="ring" style="--p:0"><svg viewBox="0 0 120 120"><circle class="track" cx="60" cy="60" r="54"/><circle class="fill" cx="60" cy="60" r="54"/></svg>
+      <div class="label"><div><b class="num">${n}</b><small>${unit}</small></div></div></div>`;
+  }
+
+  // اللحظة الوحيدة المتحركة في الصفحة الأولى: العداد بيكمل والقروش بتظهر
+  async function playDemo() {
+    const card = $("#demoCard"); if (!card) return;
+    const ring = $(".ring", card), num = $(".label b", ring);
+    if (matchMedia("(prefers-reduced-motion: reduce)").matches) { ring.style.setProperty("--p", 1); num.textContent = "0"; ring.classList.add("done"); card.classList.add("won"); return; }
+    await L.sleep(500);
+    for (let i = 1; i <= 15; i++) {
+      if (!document.body.contains(card)) return;
+      await L.sleep(180);
+      ring.style.setProperty("--p", i / 15); num.textContent = 15 - i;
+    }
+    ring.classList.add("done"); card.classList.add("won");
+  }
+
+  function docSheet(which) {
+    const html = which === "terms" ? L.content.terms() : which === "how" ? L.content.how(D || publicSettings) : L.content[which]();
+    L.sheet(html + `<button class="btn ghost block" style="margin-top:18px" data-close>قفل</button>`);
+  }
+
+  /* ================= داخل الحساب ================= */
+  let entering = false;
+  async function enterApp() {
+    if (entering || inApp) return;
+    entering = true;
+    try { D = await api.dashboard(); } catch (e) { entering = false; L.fail(e); return landing(); }
+    entering = false;
+    if (D.profile.role === "advertiser") {
+      main.className = "page";
+      main.innerHTML = `<div class="panel empty view">${L.icon("megaphone")}<h3>ده حساب معلن</h3><p class="muted">حسابك مسجّل كمعلن، فلوحتك في صفحة المعلنين.</p>
+        <a class="btn" href="advertiser.html">افتح لوحة المعلن</a></div>`;
+      return;
+    }
+    inApp = true;
+    L.fingerprint().then((fp) => api.registerDevice(fp)).catch(() => {});
+    $("#tabbar").classList.remove("hidden"); $("#menuBtn").classList.remove("hidden"); $("#balPill").classList.remove("hidden");
+    drawChrome();
+    route();
+  }
+
+  async function refresh() { D = await api.dashboard(); updatePill(); return D; }
+  function updatePill() {
+    const p = $("#balPill");
+    p.innerHTML = `${L.icon("coins")}<span class="num" id="pillAmt" data-v="${p.dataset.v || 0}">${L.usd(p.dataset.v || 0)}</span>`;
+    L.countUp($("#pillAmt"), D.available_micros + D.pending_micros);
+    p.dataset.v = D.available_micros + D.pending_micros;
+  }
+
+  function drawChrome() {
+    $("#tabbar").innerHTML = TABS.map(([v, ic, t]) => `<button data-v="${v}">${L.icon(ic)}<span>${t}</span></button>`).join("");
+    $$("#tabbar button").forEach((b) => (b.onclick = () => go(b.dataset.v)));
+    $("#drawer").innerHTML = `
+      <div class="who"><b>${esc(D.profile.full_name || "أهلا")}</b><span class="small muted">${esc(D.profile.email)}</span></div>
+      ${NAV.map((n) => n === "-" ? `<div class="sep"></div>` : `<button class="navlink" data-v="${n[0]}">${L.icon(n[1])}<span>${n[2]}</span></button>`).join("")}
+      <div class="foot"><button class="navlink" id="logout">${L.icon("out")}<span>خروج</span></button>
+        <a class="navlink" href="advertiser.html">${L.icon("megaphone")}<span>للمعلنين</span></a></div>`;
+    $$("#drawer [data-v]").forEach((b) => (b.onclick = () => go(b.dataset.v)));
+    $("#logout").onclick = async () => { L.drawer.close(); await api.signOut(); };
+    updatePill();
+  }
+
+  function markNav(v) {
+    $$("#tabbar button, #drawer [data-v]").forEach((b) => b.dataset.v === v ? b.setAttribute("aria-current", "page") : b.removeAttribute("aria-current"));
+  }
+
+  const VIEWS = { home, stats, wallet, invite, settings, how: () => docView("how"), about, terms: () => docView("terms") };
+  async function route() {
+    if (!inApp) { if (location.hash === "#auth") $("#authBox")?.scrollIntoView({ behavior: "smooth" }); return; }
+    const v = (location.hash || "#home").slice(1);
+    const fn = VIEWS[v] || home;
+    markNav(VIEWS[v] ? v : "home");
+    main.className = "page";
+    main.innerHTML = `<div class="spinner"></div>`;
+    try { await fn(); } catch (e) { L.fail(e); main.innerHTML = `<div class="panel empty">${L.icon("x")}<h3>ما قدرنا نحمّل الصفحة</h3><p class="muted">${esc(L.errText(e))}</p><button class="btn" onclick="location.reload()">جرّب تاني</button></div>`; }
+    window.scrollTo(0, 0);
+  }
+
+  /* ---------- الرئيسية ---------- */
+  async function home() {
+    await refresh();
+    const ads = D.profile.status === "active" ? await api.listAds() : [];
+    const left = Math.max(0, D.cap - D.today_used);
+    const hour = new Date().getHours();
+    const hi = hour < 12 ? "صباح الخير" : "مساء الخير";
+    main.innerHTML = `<div class="view">
+      <p class="muted" style="margin:4px 2px 10px">${hi}، ${esc((D.profile.full_name || "").split(" ")[0])}</p>
+      <div class="panel balance-hero">
+        <span class="small muted">رصيدك المتاح للسحب</span>
+        <span class="money num" id="availBig" data-v="0">$0</span>
+        <div class="row small muted" style="margin-top:6px">${L.icon("clock").replace("<svg", '<svg style="width:16px;height:16px"')}
+          <span>معلّق: <b class="num" style="color:var(--ink)">${L.usd(D.pending_micros)}</b>، بيتحرر بعد ${D.hold_days} أيام من كل مشاهدة</span></div>
+      </div>
+      <div class="panel">
+        <div class="row between"><h3 style="margin:0">إعلانات الليلة</h3><span class="num small muted">${D.today_used} / ${D.cap}</span></div>
+        <div class="slots" style="margin-top:10px">${Array.from({ length: D.base_cap }, (_, i) => `<i class="${i < D.today_used ? "on" : ""}" ${i >= D.cap ? 'style="opacity:.35"' : ""}></i>`).join("")}</div>
+        ${D.cap < D.base_cap ? `<p class="small muted" style="margin:10px 0 0">حدك اليومي هسه ${D.cap} بدل ${D.base_cap} لأن نسبة الثقة في حسابك نزلت. الإجابات الصاح بترجّعها.</p>` : ""}
+      </div>
+      ${D.profile.status !== "active" ? `<div class="panel empty">${L.icon("shield")}<h3>الحساب موقوف</h3><p class="muted">تواصل مع الدعم لو شايف إنو في غلط.</p></div>` :
+        ads.length ? `<div class="section-title"><h2>جاهزة ليك</h2><span class="small muted">${L.usd(D.reward_micros, 4)} لكل إعلان</span></div>
+          <div class="list">${ads.map((a) => `<div class="panel ad-card">
+            ${a.media_url ? `<img src="${esc(a.media_url)}" alt="" loading="lazy">` : `<div class="ph"></div>`}
+            <div><span class="small muted">${esc(a.advertiser)}</span><h3>${esc(a.title)}</h3>
+              <div class="row"><button class="btn sm" data-watch="${esc(a.id)}">${L.icon("eye").replace("<svg", '<svg style="width:18px;height:18px"')} شوف الإعلان</button></div></div></div>`).join("")}</div>` :
+        `<div class="panel empty">${L.icon(left ? "inbox" : "check")}<h3>${left ? "ما في إعلانات جديدة هسه" : "خلصت إعلانات الليلة"}</h3>
+          <p class="muted">${left ? "المحلات بتضيف إعلانات طول اليوم. ارجع بعد شوية." : "تعال بكرة، الحد بيتجدد بعد نص الليل بتوقيت السودان."}</p>
+          <button class="btn soft" data-go="invite">ادعُ صحابك</button></div>`}
+    </div>`;
+    L.countUp($("#availBig"), D.available_micros);
+    $$("[data-watch]", main).forEach((b) => (b.onclick = () => watch(b.dataset.watch, b)));
+    $$("[data-go]", main).forEach((b) => (b.onclick = () => go(b.dataset.go)));
+  }
+
+  /* ---------- مشاهدة إعلان ---------- */
+  async function watch(id, btn) {
+    btn.disabled = true;
+    let fp, s;
+    try { fp = await L.fingerprint(); s = await api.startView(id, fp); }
+    catch (e) { btn.disabled = false; L.fail(e); if (/CAP|ALREADY|UNAVAILABLE/.test(String(e.message))) home(); return; }
+    let closed = false;
+    const closeSheet = L.sheet(`
+      <div class="watch-media">${s.media_url ? `<img src="${esc(s.media_url)}" alt="${esc(s.title)}">` : ""}</div>
+      <h2>${esc(s.title)}</h2>
+      ${s.body ? `<p class="muted" style="white-space:pre-line">${esc(s.body)}</p>` : ""}
+      <div id="stage" style="margin-top:14px">${ringHtml(s.seconds, "ثانية")}
+        <p class="small muted" style="text-align:center;margin-top:10px" id="hint">اقرأ الإعلان كويس، بعده في سؤال.</p></div>`,
+      (sheet, close) => {
+        sheet.closest(".sheet-wrap").addEventListener("click", (e) => { if (e.target.closest("[data-close]") || e.target.classList.contains("sheet-wrap")) { closed = true; } });
+      });
+    const stage = $("#stage"), ring = $(".ring", stage), num = $(".label b", ring), hint = $("#hint");
+    // العداد بيقيف لو الصفحة اتقفلت أو المستخدم مشى لتطبيق تاني
+    let left = s.seconds, t0 = Date.now();
+    await new Promise((res) => {
+      const tick = () => {
+        if (closed || !document.body.contains(stage)) return res();
+        if (document.hidden) { ring.classList.add("paused"); hint.textContent = "العداد واقف لحدي ما ترجع للإعلان."; return setTimeout(tick, 400); }
+        ring.classList.remove("paused"); hint.textContent = "اقرأ الإعلان كويس، بعده في سؤال.";
+        left -= 1;
+        ring.style.setProperty("--p", (s.seconds - left) / s.seconds);
+        num.textContent = Math.max(0, left);
+        if (left <= 0) return res();
+        setTimeout(tick, 1000);
+      };
+      setTimeout(tick, 1000);
+    });
+    if (closed || !document.body.contains(stage)) { L.toast("الإعلان اتقفل قبل ما يكمل، فما اتحسب.", "bad"); home(); return; }
+    // تأكيد إن الوقت الفعلي كمل (السيرفر بيتأكد برضو)
+    const real = (Date.now() - t0) / 1000;
+    if (real < s.seconds) await L.sleep((s.seconds - real) * 1000 + 200);
+    ring.classList.add("done");
+    let q;
+    try { q = await api.getQuestion(s.session_id); }
+    catch (e) { if (String(e.message).includes("LM_TOO_EARLY")) { await L.sleep(1500); q = await api.getQuestion(s.session_id).catch((x) => { L.fail(x); }); } else L.fail(e); }
+    if (!q) { closeSheet(); return home(); }
+    stage.innerHTML = `<h3>${esc(q.question)}</h3><div class="opts">${q.options.map((o, i) => `<button class="btn ghost block" data-a="${i}">${esc(o)}</button>`).join("")}</div>`;
+    $$("[data-a]", stage).forEach((b) => (b.onclick = async () => {
+      $$("[data-a]", stage).forEach((x) => (x.disabled = true));
+      b.style.boxShadow = "inset 0 0 0 2px var(--brand)";
+      let r;
+      try { r = await api.completeView(s.session_id, Number(b.dataset.a)); } catch (e) { L.fail(e); closeSheet(); return home(); }
+      if (r.result === "credited") {
+        stage.innerHTML = `<div style="text-align:center"><div class="check-pop"><svg viewBox="0 0 24 24" fill="none">${L.ICONS.check}</svg></div>
+          <h2>اتحسبت</h2><p class="money num" style="font-size:34px" id="gain">+${L.usd(r.reward_micros, 4)}</p>
+          <p class="small muted">بتبقى متاحة للسحب بعد ${D.hold_days} أيام.</p>
+          <div class="row" style="justify-content:center;margin-top:12px">
+            ${r.has_link ? `<button class="btn soft" id="visit">${L.icon("link").replace("<svg", '<svg style="width:18px;height:18px"')} زور المعلن</button>` : ""}
+            <button class="btn" data-close>التالي</button></div></div>`;
+        L.coinFly($("#gain"), $("#balPill"));
+        setTimeout(() => refresh().catch(() => {}), 700);
+        const v = $("#visit");
+        if (v) v.onclick = async () => {
+          const w = window.open("about:blank", "_blank", "noopener");
+          try { const url = await api.recordClick(s.session_id); if (/^https:\/\//i.test(url || "")) { if (w) w.location = url; else location.href = url; } else if (w) w.close(); } catch (e) { if (w) w.close(); L.fail(e); }
+        };
+      } else if (r.result === "wrong") {
+        stage.innerHTML = `<div style="text-align:center"><div class="check-pop bad"><svg viewBox="0 0 24 24" fill="none">${L.ICONS.x}</svg></div>
+          <h2>الإجابة ما صاح</h2><p class="muted">الإجابة الصاح: <b>${esc(q.options[r.correct_index])}</b>. المشاهدة دي ما اتحسبت.</p>
+          <button class="btn block" data-close>تمام</button></div>`;
+      } else {
+        stage.innerHTML = `<div style="text-align:center"><h2>ما اتحسبت</h2><p class="muted">${r.result === "budget_ended" ? "ميزانية الإعلان ده خلصت قبل ما تكمل." : "الوقت فات على المشاهدة دي."}</p>
+          <button class="btn block" data-close>تمام</button></div>`;
+      }
+      const wrap = stage.closest(".sheet-wrap");
+      if (wrap) new MutationObserver((_, o) => { if (!document.body.contains(wrap)) { o.disconnect(); if ((location.hash || "#home") === "#home") home(); } }).observe(document.body, { childList: true });
+    }));
+  }
+
+  /* ---------- الإحصائيات ---------- */
+  async function stats() {
+    await refresh();
+    const total = (D.profile.correct || 0) + (D.profile.wrong || 0);
+    const pct = total ? Math.round((D.profile.correct / total) * 100) : 0;
+    const t = D.profile.trust;
+    const week = (D.week || []).map((d) => ({ ...d, label: L.dayName(d.day) }));
+    const weekSum = week.reduce((a, d) => a + Number(d.micros || 0), 0);
+    main.innerHTML = `<div class="view">
+      <h1>إحصائياتي</h1>
+      <div class="panel"><div class="row between"><h3 style="margin:0">آخر 7 أيام</h3><span class="money num" style="font-size:22px">${L.usd(weekSum, 4)}</span></div>
+        ${L.bars(week, "micros")}</div>
+      <div class="stats" style="margin-top:12px">
+        <div class="panel stat"><b class="num">${L.int(D.total_views)}</b><span>مشاهدة اتحسبت</span></div>
+        <div class="panel stat"><b class="num">${pct}%</b><span>إجابات صاح</span></div>
+        <div class="panel stat"><b class="num">${L.usd(D.total_earned_micros)}</b><span>كسبتها لحدي هسه</span></div>
+        <div class="panel stat"><b class="num">${D.referrals}</b><span>صحاب سجّلوا بدعوتك</span></div>
+      </div>
+      <div class="panel" style="margin-top:12px">
+        <h3>نسبة الثقة</h3>
+        <div class="trust"><div class="bar ${t >= 60 ? "nile" : t >= 30 ? "gold" : ""}"><i style="width:${t}%"></i></div><b class="num">${t}</b></div>
+        <p class="small muted" style="margin:10px 0 0">${t >= 60 ? "ممتاز. حدك اليومي كامل." : t >= 30 ? "حدك اليومي اتقسم نص. الإجابات الصاح بترفعها." : "الحساب تحت المراجعة، والسحب موقوف مؤقتا."}
+          الإجابة الصاح بتزيدها، والغلط أو تقاسم الجهاز مع حسابات تانية بينقّصها.</p>
+      </div></div>`;
+  }
+
+  /* ---------- المحفظة ---------- */
+  async function wallet() {
+    await refresh();
+    const [ws, led] = await Promise.all([api.myWithdrawals(), api.myLedger()]);
+    const p = D.profile, method = p.payout_method;
+    const min = method === "bankak" ? D.min_bankak_micros : D.min_usdt_micros;
+    const pendingW = ws.find((w) => w.status === "pending");
+    const KIND = { view_reward: "مشاهدة", release: "تحرير رصيد", withdrawal: "سحب", withdrawal_reversal: "رجوع سحب مرفوض", referral_bonus: "مكافأة دعوة", fraud_reversal: "إلغاء بسبب مخالفة", adjustment: "تعديل" };
+    main.innerHTML = `<div class="view">
+      <h1>المحفظة</h1>
+      <div class="panel balance-hero">
+        <span class="small muted">متاح للسحب</span><span class="money num" id="availW" data-v="0">$0</span>
+        <div class="bar gold" style="margin:12px 0 6px"><i style="width:${Math.min(100, (D.available_micros / Math.max(1, min)) * 100)}%"></i></div>
+        <span class="small muted">حد السحب ${method ? (method === "usdt" ? "بـ USDT" : "ببنكك") : ""}: <b class="num">${L.usd(min)}</b>. معلّق: <b class="num">${L.usd(D.pending_micros)}</b></span>
+        <button class="btn block" id="wdBtn" style="margin-top:14px" ${!method || pendingW || D.available_micros < min ? "disabled" : ""}>اسحب ${L.usd(D.available_micros)}</button>
+        ${pendingW ? `<p class="small muted" style="margin:8px 0 0">عندك طلب سحب بـ <b class="num">${L.usd(pendingW.amount_micros)}</b> تحت المراجعة.</p>` : ""}
+      </div>
+
+      <div class="section-title"><h2>طريقة السحب</h2></div>
+      <form class="panel" id="payForm">
+        <div class="seg" role="group" aria-label="طريقة السحب" style="margin-bottom:14px">
+          <button type="button" data-pm="usdt" aria-pressed="${method !== "bankak"}">USDT</button>
+          <button type="button" data-pm="bankak" aria-pressed="${method === "bankak"}">بنكك</button></div>
+        <label class="field"><span id="addrLabel"></span><input class="input ltr" name="address" required maxlength="60" value="${esc(p.payout_address || "")}"><span class="hint" id="addrHint"></span></label>
+        <label class="field"><span>الاسم الكامل زي ما في الحساب</span><input class="input" name="name" maxlength="80" value="${esc(p.payout_name || p.full_name || "")}"></label>
+        <button class="btn ghost" type="submit">حفظ طريقة السحب</button>
+      </form>
+
+      ${ws.length ? `<div class="section-title"><h2>طلبات السحب</h2></div><div class="panel tbl-wrap"><table class="tbl">
+        <tr><th>التاريخ</th><th>المبلغ</th><th>الحالة</th></tr>
+        ${ws.map((w) => `<tr><td>${L.date(w.created_at)}</td><td class="num">${L.usd(w.amount_micros)}</td><td>${L.statusChip(w.status === "rejected" ? "rejected" : w.status)}
+          ${w.tx_ref ? `<div class="small muted num">${esc(w.tx_ref)}</div>` : ""}${w.admin_note ? `<div class="small muted">${esc(w.admin_note)}</div>` : ""}</td></tr>`).join("")}</table></div>` : ""}
+
+      <div class="section-title"><h2>الحركات</h2></div>
+      <div class="panel tbl-wrap">${led.length ? `<table class="tbl"><tr><th>التاريخ</th><th>البيان</th><th>المبلغ</th></tr>
+        ${led.filter((l) => l.kind !== "release").map((l) => `<tr><td>${L.date(l.created_at)}</td><td>${KIND[l.kind] || l.kind}${l.bucket === "pending" && l.kind === "view_reward" ? ` <span class="chip gold">معلّق</span>` : ""}</td>
+          <td class="num" style="color:${l.amount_micros < 0 ? "var(--danger)" : "var(--nile)"}">${l.amount_micros > 0 ? "+" : ""}${L.usd(l.amount_micros, 4)}</td></tr>`).join("")}</table>` :
+        `<div class="empty">${L.icon("coins")}<h3>لسه ما في حركات</h3><p class="muted">شوف أول إعلان من الرئيسية.</p></div>`}</div>
+    </div>`;
+    L.countUp($("#availW"), D.available_micros);
+    let pm = method || "usdt";
+    const form = $("#payForm");
+    const paint = () => {
+      $$("[data-pm]", form).forEach((b) => b.setAttribute("aria-pressed", b.dataset.pm === pm));
+      $("#addrLabel").textContent = pm === "usdt" ? "عنوان محفظة USDT" : "رقم حساب بنكك";
+      $("#addrHint").textContent = pm === "usdt" ? "شبكة TRC20 (بيبدأ بـ T) أو BEP20 (بيبدأ بـ 0x). راجع العنوان كويس، التحويل ما بيرجع." : "رقم الحساب في تطبيق بنكك، لازم يكون باسمك.";
+    };
+    paint();
+    $$("[data-pm]", form).forEach((b) => (b.onclick = () => { pm = b.dataset.pm; paint(); }));
+    form.onsubmit = async (e) => {
+      e.preventDefault();
+      const f = Object.fromEntries(new FormData(form));
+      if (!f.address.trim()) return L.toast("اكتب العنوان", "bad");
+      try { await api.setPayout(pm, f.address.trim(), f.name.trim()); L.toast("اتحفظت طريقة السحب", "ok"); wallet(); } catch (err) { L.fail(err); }
+    };
+    $("#wdBtn").onclick = async () => {
+      const ok = await L.confirm("تأكيد السحب", `بنرسل ${L.usd(D.available_micros)} على ${pm === "usdt" ? "عنوان USDT" : "حساب بنكك"} المسجّل بعد المراجعة.`, "أرسل الطلب");
+      if (!ok) return;
+      try { const r = await api.requestWithdrawal(); L.toast(`اترسل طلب سحب ${L.usd(r.amount_micros)}`, "ok"); wallet(); } catch (err) { L.fail(err); }
+    };
+  }
+
+  /* ---------- الدعوة ---------- */
+  async function invite() {
+    await refresh();
+    const base = (L.cfg.SITE_URL || location.origin + location.pathname.replace(/[^/]*$/, "")).replace(/\/?$/, "/");
+    const link = `${base}?ref=${D.profile.referral_code}`;
+    main.innerHTML = `<div class="view">
+      <h1>ادعُ صحابك</h1>
+      <p class="muted">التسجيل في لمحة بالدعوة بس. لما صاحبك يسجّل بكودك ويسحب أول مرة، بتاخد <b class="num">${L.usd(D.referral_bonus_micros)}</b>.</p>
+      <div class="panel">
+        <label class="field"><span>كودك</span><div class="copybox"><code>${esc(D.profile.referral_code)}</code><button class="btn sm soft" data-copy="${esc(D.profile.referral_code)}">نسخ</button></div></label>
+        <label class="field" style="margin:0"><span>رابط الدعوة</span><div class="copybox"><code>${esc(link)}</code><button class="btn sm soft" data-copy="${esc(link)}">نسخ</button></div></label>
+        <a class="btn block" style="margin-top:14px" target="_blank" rel="noopener" href="https://wa.me/?text=${encodeURIComponent("سجّل في لمحة بالرابط ده، بتشوف إعلانات محلات سودانية وبتاخد نصيبك: " + link)}">شارك في واتساب</a>
+      </div>
+      <div class="stats" style="margin-top:12px">
+        <div class="panel stat"><b class="num">${D.referrals}</b><span>سجّلوا بكودك</span></div>
+        <div class="panel stat"><b class="num">${D.referrals_paid}</b><span>مكافآت وصلتك</span></div></div>
+      <p class="small muted" style="margin-top:14px">الحسابات المكررة أو الوهمية ما بتجيب مكافأة، وبتنقّص نسبة الثقة في حسابك.</p></div>`;
+    $$("[data-copy]", main).forEach((b) => (b.onclick = (e) => { e.preventDefault(); L.copy(b.dataset.copy); }));
+  }
+
+  /* ---------- الإعدادات ---------- */
+  async function settings() {
+    await refresh();
+    const p = D.profile;
+    main.innerHTML = `<div class="view">
+      <h1>الإعدادات</h1>
+      <form class="panel" id="profForm">
+        <h3>بياناتك</h3>
+        <label class="field"><span>الاسم</span><input class="input" name="full_name" maxlength="80" value="${esc(p.full_name || "")}"></label>
+        <label class="field"><span>رقم الموبايل (اختياري)</span><input class="input ltr" name="phone" inputmode="tel" maxlength="20" value="${esc(p.phone || "")}"></label>
+        <label class="field"><span>الولاية</span><select class="input" name="state">${L.STATES.map((s) => `<option ${s === p.state ? "selected" : ""}>${s}</option>`).join("")}</select></label>
+        <button class="btn" type="submit">حفظ</button>
+      </form>
+      <div class="panel">
+        <h3>الحساب</h3>
+        <dl class="kv"><dt>الإيميل</dt><dd class="num">${esc(p.email)}</dd><dt>تاريخ التسجيل</dt><dd>${L.date(p.created_at)}</dd></dl>
+        <div class="row" style="margin-top:14px">
+          <button class="btn ghost" id="pwBtn">تغيير كلمة السر</button>
+          <button class="btn ghost" id="thBtn">${L.theme.get() === "dark" ? "الوضع النهاري" : "الوضع الليلي"}</button>
+          <button class="btn warn" id="outBtn">خروج</button></div>
+      </div></div>`;
+    $("#profForm").onsubmit = async (e) => {
+      e.preventDefault();
+      try { await api.updateProfile(Object.fromEntries(new FormData(e.target))); L.toast("اتحفظت بياناتك", "ok"); await refresh(); drawChrome(); markNav("settings"); } catch (err) { L.fail(err); }
+    };
+    $("#pwBtn").onclick = () => L.recoveryForm();
+    $("#thBtn").onclick = () => { L.theme.toggle(); setThemeIcon(); settings(); };
+    $("#outBtn").onclick = () => api.signOut();
+  }
+
+  function docView(which) {
+    main.innerHTML = `<div class="view panel">${which === "terms" ? L.content.terms() : L.content.how(D)}</div>`;
+  }
+  function about() {
+    main.innerHTML = `<div class="view panel">
+      <h2>عن لمحة</h2>
+      <p>لمحة منصة سودانية صغيرة بتوصّل المحلات والشركات بالناس في ولايتهم. المحل بيدفع عشان الناس تشوف إعلانه فعلا، والمشاهد بياخد جزء من القروش دي.</p>
+      <p>ما بنعرض إعلانات من شبكات خارجية. كل إعلان هنا دافع ليهو محل حقيقي، وبنراجعه قبل ما ينزل.</p>
+      <p class="muted small">عندك محل؟ <a href="advertiser.html">أعلن معانا من هنا</a>.</p></div>`;
+  }
+
+  /* ================= التشغيل ================= */
+  (async () => {
+    api = await L.ready;
+    api.onAuth((ev) => {
+      if (ev === "PASSWORD_RECOVERY") { L.recoveryForm(); return; }
+      if (ev === "SIGNED_IN" && !inApp) { if (location.hash === "#auth") history.replaceState(null, "", "#home"); enterApp(); }
+      if (ev === "SIGNED_OUT") { inApp = false; D = null; history.replaceState(null, "", location.pathname); landing(); }
+    });
+    const s = await api.session().catch(() => null);
+    if (s) enterApp(); else landing();
+  })();
+})();
+</script>
+</body>
+</html>

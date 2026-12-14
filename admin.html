@@ -1,0 +1,292 @@
+<!doctype html>
+<html lang="ar" dir="rtl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="robots" content="noindex, nofollow">
+<title>لمحة | الإدارة</title>
+<meta name="theme-color" content="#a3173a">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Ccircle cx='16' cy='16' r='12' fill='none' stroke='%23a3173a' stroke-width='5' stroke-dasharray='56 80' transform='rotate(-90 16 16)'/%3E%3C/svg%3E">
+<link rel="stylesheet" href="assets/lamha.css">
+<style>
+  .q-item { display: grid; gap: 14px; }
+  @media (min-width: 760px) { .q-item { grid-template-columns: 220px 1fr; } }
+  .q-item img { width: 100%; aspect-ratio: 16/10; object-fit: cover; border-radius: 12px; background: var(--bg-2); }
+  .tabs { margin-bottom: 14px; }
+  .alert-num { display: inline-grid; place-items: center; min-width: 22px; height: 22px; padding: 0 6px; border-radius: 999px; background: var(--brand); color: var(--brand-ink); font-size: 12px; font-weight: 600; margin-inline-start: auto; }
+  .settings-grid { display: grid; gap: 0 16px; grid-template-columns: repeat(auto-fit, minmax(230px, 1fr)); }
+  .addr { font-family: ui-monospace, Menlo, monospace; direction: ltr; font-size: 13px; overflow-wrap: anywhere; }
+</style>
+</head>
+<body class="has-rail">
+<div class="app">
+  <header class="topbar">
+    <button class="icon-btn menu-btn hidden" id="menuBtn" aria-label="القائمة"></button>
+    <a class="wordmark" href="admin.html">لمحة<i></i></a><span class="chip">الإدارة</span>
+    <span class="grow"></span>
+    <button class="icon-btn" id="themeBtn" aria-label="تبديل الوضع الليلي"></button>
+  </header>
+  <main class="page wide" id="main"><div class="spinner"></div></main>
+</div>
+<div class="scrim" id="scrim"></div>
+<nav class="drawer hidden" id="drawer" aria-label="القائمة الجانبية"></nav>
+
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+<script src="config.js"></script>
+<script src="assets/core.js"></script>
+<script src="assets/content.js"></script>
+<script>
+(function () {
+  "use strict";
+  const L = window.Lamha, $ = L.$, $$ = L.$$, esc = L.esc;
+  const main = $("#main");
+  let api, P = null, S = null, O = null, inApp = false, entering = false;
+
+  $("#menuBtn").innerHTML = L.icon("menu");
+  const setThemeIcon = () => { $("#themeBtn").innerHTML = L.icon(L.theme.get() === "dark" ? "sun" : "moon"); };
+  setThemeIcon();
+  $("#themeBtn").onclick = () => { L.theme.toggle(); setThemeIcon(); };
+  $("#menuBtn").onclick = () => L.drawer.open();
+  $("#scrim").onclick = () => L.drawer.close();
+  function go(v) { if (location.hash !== "#" + v) location.hash = v; else route(); L.drawer.close(); }
+  window.addEventListener("hashchange", () => route());
+
+  function loginView() {
+    inApp = false;
+    $("#drawer").classList.add("hidden"); $("#menuBtn").classList.add("hidden");
+    main.innerHTML = `<div class="view" style="max-width:440px;margin:30px auto"><h1>دخول الإدارة</h1><div id="authBox"></div></div>`;
+    L.renderAuth($("#authBox"), { role: "admin", page: "admin.html" });
+  }
+
+  async function enterApp() {
+    if (entering || inApp) return;
+    entering = true;
+    try {
+      if (!(await api.isAdmin())) {
+        entering = false;
+        main.innerHTML = `<div class="panel empty view" style="max-width:480px;margin:30px auto">${L.icon("shield")}<h3>الحساب ده ما عنده صلاحية الإدارة</h3>
+          <p class="muted">لو ده حسابك الأساسي، شغّل ملف 003_make_admin.sql في Supabase بإيميلك.</p><button class="btn ghost" id="so">خروج</button></div>`;
+        $("#so").onclick = () => api.signOut();
+        return;
+      }
+      P = (await api.dashboard()).profile;
+      S = await api.settings();
+    } catch (e) { entering = false; L.fail(e); return loginView(); }
+    entering = false; inApp = true;
+    $("#drawer").classList.remove("hidden"); $("#menuBtn").classList.remove("hidden");
+    route();
+  }
+
+  async function drawNav() {
+    try { O = await api.adminOverview(); } catch (e) { L.fail(e); }
+    const n = (k) => (O && O[k] ? `<span class="alert-num num">${O[k]}</span>` : "");
+    const NAV = [["overview", "chart", "نظرة عامة", ""], ["review", "megaphone", "مراجعة الحملات", n("pending_campaigns")], ["payments", "coins", "تأكيد الدفعات", n("pending_payments")],
+      ["withdrawals", "wallet", "طلبات السحب", n("pending_withdrawals")], ["users", "users", "حسابات مشبوهة", n("suspicious")], ["campaigns", "eye", "كل الحملات", ""], ["settings", "gear", "الإعدادات", ""]];
+    $("#drawer").innerHTML = `<div class="who"><b>${esc(P.full_name || "الإدارة")}</b><span class="small muted">${esc(P.email)}</span></div>
+      ${NAV.map(([v, ic, t, badge]) => `<button class="navlink" data-v="${v}">${L.icon(ic)}<span>${t}</span>${badge}</button>`).join("")}
+      <div class="sep"></div><a class="navlink" href="index.html">${L.icon("home")}<span>صفحة المشاهدين</span></a><a class="navlink" href="advertiser.html">${L.icon("megaphone")}<span>صفحة المعلنين</span></a>
+      <div class="foot"><button class="navlink" id="logout">${L.icon("out")}<span>خروج</span></button></div>`;
+    $$("#drawer [data-v]").forEach((b) => (b.onclick = () => go(b.dataset.v)));
+    $("#logout").onclick = () => api.signOut();
+  }
+
+  async function route() {
+    if (!inApp) return;
+    const v = (location.hash || "#overview").slice(1);
+    const views = { overview, review: () => campaignList(["pending_review"], "مراجعة الحملات"), payments: () => campaignList(["pending_payment", "pending_review", "rejected"], "تأكيد الدفعات", true),
+      withdrawals, users, campaigns: () => campaignList(["active", "paused", "completed", "rejected"], "كل الحملات"), settings };
+    main.innerHTML = `<div class="spinner"></div>`;
+    await drawNav();
+    $$("#drawer [data-v]").forEach((b) => b.dataset.v === (views[v] ? v : "overview") ? b.setAttribute("aria-current", "page") : b.removeAttribute("aria-current"));
+    try { await (views[v] || overview)(); } catch (e) { L.fail(e); main.innerHTML = `<div class="panel empty">${L.icon("x")}<h3>ما قدرنا نحمّل الصفحة</h3><p class="muted">${esc(L.errText(e))}</p></div>`; }
+  }
+  const reload = () => route();
+
+  /* ---------- نظرة عامة ---------- */
+  async function overview() {
+    const o = O || (await api.adminOverview());
+    const days = (o.week || []).map((d) => ({ ...d, label: String(d.day).slice(8, 10) }));
+    const todo = [["review", o.pending_campaigns, "حملة تنتظر المراجعة"], ["payments", o.pending_payments, "دفعة تنتظر التأكيد"], ["withdrawals", o.pending_withdrawals, `طلب سحب بقيمة ${L.usd(o.pending_withdrawals_micros)}`]].filter((x) => x[1]);
+    const base = (L.cfg.SITE_URL || location.origin + location.pathname.replace(/[^/]*$/, "")).replace(/\/?$/, "/");
+    main.innerHTML = `<div class="view">
+      <h1>نظرة عامة</h1>
+      ${todo.length ? `<div class="panel" style="background:var(--gold-soft);margin-bottom:12px"><h3>محتاجة منك</h3><div class="list">${todo.map(([v, n, t]) =>
+        `<button class="navlink" data-go="${v}" style="background:var(--surface)"><b class="num">${n}</b><span>${t}</span></button>`).join("")}</div></div>` :
+        `<div class="panel" style="background:var(--nile-soft);margin-bottom:12px">ما في حاجة منتظراك هسه.</div>`}
+      <div class="stats">
+        <div class="panel stat"><b class="num">${L.int(o.views_today)}</b><span>مشاهدة الليلة (${L.int(o.wrong_today)} غلط)</span></div>
+        <div class="panel stat"><b class="num">${L.int(o.viewers)}</b><span>مشاهد، ${L.int(o.active_viewers_7d ?? 0)} نشطين الأسبوع ده</span></div>
+        <div class="panel stat"><b class="num">${L.int(o.advertisers)}</b><span>معلن، ${L.int(o.active_campaigns)} حملة شغّالة</span></div>
+        <div class="panel stat"><b class="num">$${Number(o.income_usd || 0).toFixed(2)}</b><span>دخل مؤكد من المعلنين</span></div>
+        <div class="panel stat"><b class="num">${L.usd(o.viewer_owed_micros)}</b><span>رصيد المشاهدين (معلّق ومتاح)</span></div>
+        <div class="panel stat"><b class="num">${L.usd(o.paid_out_micros)}</b><span>اتدفع للمشاهدين</span></div>
+      </div>
+      <div class="panel" style="margin-top:12px"><h3>المشاهدات في آخر 14 يوم</h3>${L.bars(days, "views", true)}</div>
+      <div class="panel" style="margin-top:12px"><h3>رابط الدعوة بتاعك</h3>
+        <p class="small muted">التسجيل كمشاهد بالدعوة بس. ابدأ بالرابط ده مع ناس بتعرفهم.</p>
+        <div class="copybox"><code>${esc(base + "?ref=" + P.referral_code)}</code><button class="btn sm soft" data-copy="${esc(base + "?ref=" + P.referral_code)}">نسخ</button></div></div></div>`;
+    $$("[data-go]", main).forEach((b) => (b.onclick = () => go(b.dataset.go)));
+    $$("[data-copy]", main).forEach((b) => (b.onclick = () => L.copy(b.dataset.copy)));
+  }
+
+  /* ---------- الحملات والدفعات ---------- */
+  async function campaignList(statuses, title, paymentsOnly) {
+    let list = await api.adminCampaigns(statuses);
+    if (paymentsOnly) list = list.filter((c) => (c.payments || []).some((p) => p.status === "pending"));
+    main.innerHTML = `<div class="view"><h1>${title}</h1>
+      ${list.length ? `<div class="list">${list.map((c) => {
+        const a = c.advertiser || {}, pays = c.payments || [];
+        const confirmed = pays.some((p) => p.status === "confirmed");
+        return `<div class="panel q-item">
+          ${c.media_url ? `<img src="${esc(c.media_url)}" alt="">` : `<div style="background:var(--bg-2);border-radius:12px;aspect-ratio:16/10"></div>`}
+          <div>
+            <div class="row between"><h3 style="margin:0">${esc(c.title)}</h3>${L.statusChip(c.status)}</div>
+            <p class="small muted num" style="margin:2px 0 8px">${esc(c.code)}، ${esc(a.business_name || a.full_name || "")}، ${esc(a.phone || a.email || "")}</p>
+            ${c.body ? `<p style="white-space:pre-line">${esc(c.body)}</p>` : ""}
+            <dl class="kv small"><dt>السؤال</dt><dd>${esc(c.question)}</dd>
+              <dt>الخيارات</dt><dd>${c.options.map((o, i) => i === c.correct_index ? `<b style="color:var(--nile)">${esc(o)} ✓</b>` : esc(o)).join("، ")}</dd>
+              <dt>الرابط</dt><dd class="addr">${esc(c.link_url || "ما في")}</dd>
+              <dt>الولاية</dt><dd>${esc(c.target_state || "كل السودان")}</dd>
+              <dt>الباقة</dt><dd class="num">${L.int(c.views_target)} مشاهدة، ${L.usd(c.price_micros, 2)}</dd>
+              ${["active", "paused", "completed"].includes(c.status) ? `<dt>التقدّم</dt><dd class="num">${L.int(c.views_done)} مشاهدة، ${L.int(c.wrong_count)} غلط، ${L.int(c.clicks)} نقرة</dd>` : ""}</dl>
+            ${pays.length ? `<div class="tbl-wrap" style="margin-top:10px"><table class="tbl"><tr><th>الدفعة</th><th>المبلغ</th><th>رقم العملية</th><th></th></tr>
+              ${pays.map((p) => `<tr><td>${p.method === "bankak" ? "بنكك" : "USDT"}<div class="small muted">${L.dateTime(p.created_at)}</div></td>
+                <td class="num">$${Number(p.amount_usd).toFixed(2)}${p.amount_sdg ? `<div class="small muted">${L.int(p.amount_sdg)} ج</div>` : ""}</td>
+                <td class="addr">${esc(p.reference)}</td>
+                <td>${p.status === "pending" ? `<div class="row"><button class="btn sm ok" data-pay="${esc(p.id)}" data-yes="1">وصلت</button><button class="btn sm warn" data-pay="${esc(p.id)}">ما وصلت</button></div>` : L.statusChip(p.status)}</td></tr>`).join("")}</table></div>` :
+              `<p class="small muted">ما في دفعات مسجّلة.</p>`}
+            <div class="row" style="margin-top:12px">
+              ${c.status === "pending_review" || c.status === "pending_payment" ? `
+                <button class="btn ok" data-approve="${esc(c.id)}" ${confirmed ? "" : "disabled title=\"أكّد الدفعة أول\""}>اعتماد ونشر</button>
+                <button class="btn ghost" data-free="${esc(c.id)}">نشر مجاني</button>
+                <button class="btn warn" data-reject="${esc(c.id)}">رفض</button>` : ""}
+              ${c.status === "active" ? `<button class="btn ghost" data-pause="${esc(c.id)}">إيقاف مؤقت</button>` : ""}
+              ${c.status === "paused" ? `<button class="btn ok" data-resume="${esc(c.id)}">تشغيل</button>` : ""}
+            </div>
+            ${c.reject_reason ? `<p class="small" style="color:var(--danger);margin-top:8px">سبب الرفض: ${esc(c.reject_reason)}</p>` : ""}
+          </div></div>`; }).join("")}</div>` :
+        `<div class="panel empty">${L.icon("check")}<h3>ما في حاجة هنا</h3><p class="muted">القائمة فاضية.</p></div>`}</div>`;
+    $$("[data-pay]", main).forEach((b) => (b.onclick = async () => {
+      const yes = !!b.dataset.yes;
+      let note = null;
+      if (!yes) { note = await L.prompt("الدفعة ما وصلت", "سبب قصير يظهر للمعلن", "رفض الدفعة", { danger: true, value: "المبلغ ما وصل الحساب" }); if (note === null) return; }
+      try { await api.adminConfirmPayment(b.dataset.pay, yes, note); L.toast(yes ? "اتأكدت الدفعة" : "اترفضت الدفعة", "ok"); reload(); } catch (e) { L.fail(e); }
+    }));
+    $$("[data-approve]", main).forEach((b) => (b.onclick = async () => { try { await api.adminApprove(b.dataset.approve, false); L.toast("الحملة نزلت", "ok"); reload(); } catch (e) { L.fail(e); } }));
+    $$("[data-free]", main).forEach((b) => (b.onclick = async () => {
+      if (!(await L.confirm("نشر مجاني؟", "الحملة بتنزل من غير دفع، والمشاهدين بياخدوا نصيبهم عادي من حساب المنصة. استخدمها لأول معلنين بس.", "انشرها مجانا"))) return;
+      try { await api.adminApprove(b.dataset.free, true); L.toast("الحملة نزلت مجانا", "ok"); reload(); } catch (e) { L.fail(e); }
+    }));
+    $$("[data-reject]", main).forEach((b) => (b.onclick = async () => {
+      const r = await L.prompt("رفض الحملة", "السبب (المعلن بيشوفه)", "رفض", { danger: true, required: true });
+      if (!r) return;
+      try { await api.adminReject(b.dataset.reject, r); L.toast("اترفضت الحملة", "ok"); reload(); } catch (e) { L.fail(e); }
+    }));
+    $$("[data-pause]", main).forEach((b) => (b.onclick = async () => { try { await api.setPaused(b.dataset.pause, true); reload(); } catch (e) { L.fail(e); } }));
+    $$("[data-resume]", main).forEach((b) => (b.onclick = async () => { try { await api.setPaused(b.dataset.resume, false); reload(); } catch (e) { L.fail(e); } }));
+  }
+
+  /* ---------- طلبات السحب ---------- */
+  let wTab = "pending";
+  async function withdrawals() {
+    const list = await api.adminWithdrawals(wTab);
+    const rate = Number(S.sdg_per_usd || 0);
+    main.innerHTML = `<div class="view"><h1>طلبات السحب</h1>
+      <div class="seg tabs" role="group" aria-label="الحالة">${[["pending", "تحت المراجعة"], ["paid", "اتدفعت"], ["rejected", "مرفوضة"]].map(([k, t]) => `<button data-t="${k}" aria-pressed="${wTab === k}">${t}</button>`).join("")}</div>
+      ${wTab === "pending" ? `<p class="small muted">قبل ما تدفع: شوف نسبة الثقة، وراجع الحسابات المشبوهة. بعد التحويل اكتب رقم العملية هنا. القروش ما بتتحرك من الموقع، إنت البتحوّل بإيدك.</p>` : ""}
+      ${list.length ? `<div class="panel tbl-wrap"><table class="tbl"><tr><th>المشاهد</th><th>المبلغ</th><th>يرسل على</th><th></th></tr>
+        ${list.map((w) => { const u = w.user || {}; return `<tr>
+          <td>${esc(u.full_name || "")}<div class="small muted">${esc(u.email || "")}</div><div class="small">الثقة: <b class="num" style="color:${u.trust_score >= 60 ? "var(--nile)" : "var(--danger)"}">${u.trust_score ?? "?"}</b></div></td>
+          <td class="num"><b>${L.usd(w.amount_micros)}</b>${w.method === "bankak" && rate ? `<div class="small muted">${L.int(Math.floor((w.amount_micros / 1e6) * rate))} ج</div>` : ""}<div class="small muted">${L.dateTime(w.created_at)}</div></td>
+          <td>${w.method === "usdt" ? `USDT ${esc(w.network || "")}` : "بنكك"}<div class="addr">${esc(w.address)}</div><div class="small muted">${esc(w.payout_name || "")}</div>
+            <button class="btn sm soft" data-copy="${esc(w.address)}" style="margin-top:6px">نسخ</button></td>
+          <td>${w.status === "pending" ? `<div class="row"><button class="btn sm ok" data-paid="${esc(w.id)}">حوّلت</button><button class="btn sm warn" data-rej="${esc(w.id)}">رفض</button></div>` :
+            `${L.statusChip(w.status)}${w.tx_ref ? `<div class="addr small">${esc(w.tx_ref)}</div>` : ""}${w.admin_note ? `<div class="small muted">${esc(w.admin_note)}</div>` : ""}`}</td></tr>`; }).join("")}</table></div>` :
+        `<div class="panel empty">${L.icon("wallet")}<h3>ما في طلبات</h3></div>`}</div>`;
+    $$("[data-t]", main).forEach((b) => (b.onclick = () => { wTab = b.dataset.t; withdrawals(); }));
+    $$("[data-copy]", main).forEach((b) => (b.onclick = () => L.copy(b.dataset.copy)));
+    $$("[data-paid]", main).forEach((b) => (b.onclick = async () => {
+      const ref = await L.prompt("تأكيد التحويل", "رقم العملية أو TxID", "اتحوّل", { required: true, ltr: true, body: "اكتب الرقم بعد ما التحويل يتم فعلا من حسابك." });
+      if (!ref) return;
+      try { await api.adminMarkWithdrawal(b.dataset.paid, true, ref); L.toast("اتسجل الدفع", "ok"); reload(); } catch (e) { L.fail(e); }
+    }));
+    $$("[data-rej]", main).forEach((b) => (b.onclick = async () => {
+      const note = await L.prompt("رفض السحب", "السبب (المشاهد بيشوفه). المبلغ بيرجع لرصيده.", "رفض", { danger: true, required: true });
+      if (!note) return;
+      try { await api.adminMarkWithdrawal(b.dataset.rej, false, null, note); L.toast("اترفض الطلب ورجع المبلغ", "ok"); reload(); } catch (e) { L.fail(e); }
+    }));
+  }
+
+  /* ---------- الحسابات المشبوهة ---------- */
+  async function users() {
+    const list = await api.adminSuspicious();
+    main.innerHTML = `<div class="view"><h1>المشاهدين حسب الثقة</h1>
+      <p class="small muted">الأقل ثقة فوق. جهاز مشترك مع حسابات تانية، أو إجابات غلط كتيرة، علامات غش. "إلغاء الأرباح" بيوقف الحساب ويرجّع مشاهداته غير المدفوعة لميزانية المعلنين.</p>
+      <div class="panel tbl-wrap"><table class="tbl"><tr><th>الحساب</th><th>الثقة</th><th>صاح / غلط</th><th>أجهزة مشتركة</th><th>مشاهدات 7 أيام</th><th></th></tr>
+      ${list.map((u) => `<tr><td>${esc(u.full_name || "")}<div class="small muted">${esc(u.email)}</div>${u.status !== "active" ? L.statusChip("rejected").replace("مرفوضة", "موقوف") : ""}</td>
+        <td><b class="num" style="color:${u.trust_score >= 60 ? "var(--nile)" : u.trust_score >= 30 ? "var(--gold)" : "var(--danger)"}">${u.trust_score}</b></td>
+        <td class="num">${u.correct_count} / ${u.wrong_count}</td><td class="num">${u.shared_devices}</td><td class="num">${u.views_7d}</td>
+        <td><div class="row"><button class="btn sm ghost" data-trust="${esc(u.id)}" data-v="${u.trust_score}">الثقة</button>
+          ${u.status === "active" ? `<button class="btn sm ghost" data-st="${esc(u.id)}" data-to="suspended">إيقاف</button>` : `<button class="btn sm ok" data-st="${esc(u.id)}" data-to="active">تفعيل</button>`}
+          <button class="btn sm warn" data-void="${esc(u.id)}">إلغاء الأرباح</button></div></td></tr>`).join("")}</table></div></div>`;
+    $$("[data-trust]", main).forEach((b) => (b.onclick = async () => {
+      const v = await L.prompt("نسبة الثقة", "رقم من 0 لحدي 100", "حفظ", { value: b.dataset.v, ltr: true, required: true });
+      if (v === null) return;
+      const n = parseInt(v, 10); if (isNaN(n)) return L.toast("اكتب رقم", "bad");
+      try { await api.adminSetUser(b.dataset.trust, null, n); reload(); } catch (e) { L.fail(e); }
+    }));
+    $$("[data-st]", main).forEach((b) => (b.onclick = async () => { try { await api.adminSetUser(b.dataset.st, b.dataset.to, null); reload(); } catch (e) { L.fail(e); } }));
+    $$("[data-void]", main).forEach((b) => (b.onclick = async () => {
+      const r = await L.prompt("إلغاء أرباح الحساب", "السبب", "إلغاء الأرباح وإيقاف الحساب", { danger: true, required: true, body: "ما بيتراجع: الحساب بيتوقف، ورصيده غير المسحوب بيتلغى، والمشاهدات بترجع لميزانية المعلنين." });
+      if (!r) return;
+      try { const n = await api.adminVoidUser(b.dataset.void, r); L.toast(`اتلغت ${n} مشاهدة ورجعت للمعلنين`, "ok"); reload(); } catch (e) { L.fail(e); }
+    }));
+  }
+
+  /* ---------- الإعدادات ---------- */
+  async function settings() {
+    S = await api.settings();
+    const usdField = (k, label, hint) => `<label class="field"><span>${label}</span><input class="input ltr" data-usd="${k}" inputmode="decimal" value="${(Number(S[k]) / 1e6).toString()}">${hint ? `<span class="hint">${hint}</span>` : ""}</label>`;
+    const intField = (k, label, hint) => `<label class="field"><span>${label}</span><input class="input ltr" data-int="${k}" inputmode="numeric" value="${S[k]}">${hint ? `<span class="hint">${hint}</span>` : ""}</label>`;
+    const txt = (k, label, hint) => `<label class="field"><span>${label}</span><input class="input ltr" data-txt="${k}" value="${esc(S[k] || "")}">${hint ? `<span class="hint">${hint}</span>` : ""}</label>`;
+    main.innerHTML = `<div class="view"><h1>الإعدادات</h1>
+      <form id="sf">
+        <div class="panel"><h3>استلام قروش المعلنين</h3><div class="settings-grid">
+          ${txt("bankak_account", "رقم حساب بنكك")}${txt("bankak_name", "الاسم على حساب بنكك")}
+          ${txt("usdt_address", "عنوان USDT")}${txt("usdt_network", "الشبكة", "مثلا TRC20")}
+          <label class="field"><span>سعر الدولار بالجنيه</span><input class="input ltr" data-num="sdg_per_usd" inputmode="decimal" value="${S.sdg_per_usd}"><span class="hint">بنستخدمه نحسب مبلغ بنكك للمعلن والمشاهد. حدّثه كل ما السعر يتغير.</span></label>
+          ${txt("support_whatsapp", "واتساب الدعم (اختياري)")}</div></div>
+        <div class="panel"><h3>المشاهدة والأرباح</h3><div class="settings-grid">
+          ${intField("daily_cap", "حد الإعلانات اليومي للمشاهد")}${intField("view_seconds", "مدة المشاهدة بالثواني")}
+          ${usdField("price_per_view_micros", "سعر المشاهدة على المعلن ($)", "0.004 يعني 4 دولار لكل 1000")}${intField("viewer_share_pct", "نصيب المشاهد %")}
+          ${intField("hold_days", "أيام تعليق الرصيد")}${usdField("referral_bonus_micros", "مكافأة الدعوة ($)")}
+          ${usdField("min_withdraw_usdt_micros", "أقل سحب USDT ($)")}${usdField("min_withdraw_bankak_micros", "أقل سحب بنكك ($)")}</div>
+          <label class="row" style="gap:8px;margin-top:4px"><input type="checkbox" id="inv" ${S.require_invite ? "checked" : ""}> <span>التسجيل كمشاهد بالدعوة بس</span></label>
+          <p class="small muted" style="margin:10px 0 0">تغيير سعر المشاهدة بيأثر على الحملات الجديدة والمشاهدات الجاية بس.</p></div>
+        <button class="btn" type="submit" style="margin-top:14px">حفظ الإعدادات</button>
+      </form></div>`;
+    $("#sf").onsubmit = async (e) => {
+      e.preventDefault();
+      const p = { require_invite: $("#inv").checked };
+      for (const x of $$("[data-txt]", main)) p[x.dataset.txt] = x.value.trim();
+      for (const x of $$("[data-int]", main)) { const n = parseInt(x.value, 10); if (isNaN(n)) return L.toast("راجع الأرقام", "bad"); p[x.dataset.int] = n; }
+      for (const x of $$("[data-usd]", main)) { const n = parseFloat(x.value); if (isNaN(n) || n < 0) return L.toast("راجع المبالغ", "bad"); p[x.dataset.usd] = Math.round(n * 1e6); }
+      for (const x of $$("[data-num]", main)) { const n = parseFloat(x.value); if (isNaN(n) || n < 0) return L.toast("راجع سعر الدولار", "bad"); p[x.dataset.num] = n; }
+      try { await api.adminUpdateSettings(p); L.toast("اتحفظت الإعدادات", "ok"); S = await api.settings(); } catch (x) { L.fail(x); }
+    };
+  }
+
+  (async () => {
+    api = await L.ready;
+    api.onAuth((ev) => {
+      if (ev === "PASSWORD_RECOVERY") { L.recoveryForm(); return; }
+      if (ev === "SIGNED_IN" && !inApp) enterApp();
+      if (ev === "SIGNED_OUT") { inApp = false; history.replaceState(null, "", location.pathname); loginView(); }
+    });
+    const s = await api.session().catch(() => null);
+    if (s) enterApp(); else loginView();
+  })();
+})();
+</script>
+</body>
+</html>

@@ -1,0 +1,388 @@
+<!doctype html>
+<html lang="ar" dir="rtl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>لمحة للمعلنين | إعلانك قدام ناس بيشوفوه فعلا</title>
+<meta name="description" content="أعلن لمحلك في لمحة: بتدفع على المشاهدة المؤكدة بس، 4 دولار لكل 1000 زول شاف إعلانك وجاوب سؤال عنه.">
+<meta name="theme-color" content="#a3173a">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Ccircle cx='16' cy='16' r='12' fill='none' stroke='%23a3173a' stroke-width='5' stroke-dasharray='56 80' transform='rotate(-90 16 16)'/%3E%3C/svg%3E">
+<link rel="stylesheet" href="assets/lamha.css">
+<style>
+  .adv-hero { padding: 26px 0 6px; max-width: 46ch; }
+  .adv-hero h1 { font-size: clamp(28px, 6.6vw, 42px); line-height: 1.25; }
+  .adv-hero p { font-size: 17px; color: var(--muted); }
+  .pk-grid { display: grid; gap: 12px; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); }
+  .pk { display: grid; gap: 6px; position: relative; }
+  .pk .price { font-family: var(--display); font-size: 40px; line-height: 1; }
+  .pk .per { font-size: 13px; color: var(--muted); }
+  label.pk { cursor: pointer; border: 2px solid transparent; transition: border-color .2s; }
+  label.pk:has(input:checked) { border-color: var(--brand); }
+  label.pk input { position: absolute; opacity: 0; }
+  .camp { display: grid; grid-template-columns: 76px 1fr; gap: 14px; align-items: center; cursor: pointer; width: 100%; text-align: start; border: 0; font: inherit; color: inherit; }
+  .camp img, .camp .ph { width: 76px; height: 76px; border-radius: 14px; object-fit: cover; background: var(--bg-2); }
+  .camp h3 { margin: 0; }
+  .two { display: grid; gap: 16px; }
+  @media (min-width: 980px) { .two { grid-template-columns: 1.2fr .8fr; align-items: start; } .two .sticky { position: sticky; top: 76px; } }
+  .opt-row { display: grid; grid-template-columns: auto 1fr; gap: 10px; align-items: center; margin-bottom: 8px; }
+  .opt-row input[type=radio] { width: 20px; height: 20px; accent-color: var(--nile); }
+  .preview { overflow: hidden; padding: 0; }
+  .preview .pimg { aspect-ratio: 16/9; background: var(--bg-2); display: grid; place-items: center; color: var(--muted); }
+  .preview .pimg img { width: 100%; height: 100%; object-fit: cover; }
+  .preview .pbody { padding: 14px 16px 16px; }
+  .drop { display: grid; place-items: center; gap: 6px; border: 2px dashed var(--line); border-radius: var(--r-field); padding: 18px; text-align: center; cursor: pointer; color: var(--muted); }
+  .drop:hover { border-color: var(--brand); }
+  .pay-box { background: var(--gold-soft); border-radius: var(--r-panel); padding: 16px; }
+</style>
+</head>
+<body class="has-rail">
+<div class="app">
+  <header class="topbar">
+    <button class="icon-btn menu-btn hidden" id="menuBtn" aria-label="القائمة"></button>
+    <a class="wordmark" href="advertiser.html">لمحة<i></i></a><span class="chip brand">للمعلنين</span>
+    <span class="grow"></span>
+    <button class="icon-btn" id="themeBtn" aria-label="تبديل الوضع الليلي"></button>
+  </header>
+  <main class="page wide" id="main"><div class="spinner"></div></main>
+</div>
+<div class="scrim" id="scrim"></div>
+<nav class="drawer hidden" id="drawer" aria-label="القائمة الجانبية"></nav>
+
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+<script src="config.js"></script>
+<script src="assets/core.js"></script>
+<script src="assets/content.js"></script>
+<script>
+(function () {
+  "use strict";
+  const L = window.Lamha, $ = L.$, $$ = L.$$, esc = L.esc;
+  const main = $("#main");
+  let api, P = null, S = null, PK = [], inApp = false, entering = false;
+
+  $("#menuBtn").innerHTML = L.icon("menu");
+  const setThemeIcon = () => { $("#themeBtn").innerHTML = L.icon(L.theme.get() === "dark" ? "sun" : "moon"); };
+  setThemeIcon();
+  $("#themeBtn").onclick = () => { L.theme.toggle(); setThemeIcon(); };
+  $("#menuBtn").onclick = () => L.drawer.open();
+  $("#scrim").onclick = () => L.drawer.close();
+
+  const NAV = [["campaigns", "megaphone", "حملاتي"], ["new", "plus", "حملة جديدة"], ["settings", "gear", "الإعدادات"], "-",
+    ["pricing", "coins", "الأسعار وكيف بنحسب"], ["rules", "shield", "قواعد الإعلان"], ["terms", "doc", "الشروط والخصوصية"]];
+  function go(v) { if (location.hash !== "#" + v) location.hash = v; else route(); L.drawer.close(); }
+  window.addEventListener("hashchange", () => route());
+
+  const usdFromMicros = (m) => Number(m || 0) / 1e6;
+  const perK = (p) => L.usd(Math.round((p.price_micros / p.views) * 1000), 2);
+
+  /* ================= قبل الدخول ================= */
+  async function landing() {
+    inApp = false;
+    $("#drawer").classList.add("hidden"); $("#menuBtn").classList.add("hidden");
+    document.body.classList.remove("has-rail");
+    try { PK = await api.packages(); } catch { PK = []; }
+    main.innerHTML = `<div class="view">
+      <section class="adv-hero">
+        <h1>بتدفع على الناس الشافوا إعلانك فعلا، ما على الضغطات.</h1>
+        <p>كل مشاهدة في لمحة معناها زول سوداني فضل في إعلانك 15 ثانية وجاوب سؤال صاح عن محلك. المشاهدة الغلط ما بتتحسب عليك.</p>
+        <div class="row" style="margin-top:16px"><a class="btn" href="#auth">افتح حساب معلن</a><a class="btn ghost" href="#prices">شوف الأسعار</a></div>
+      </section>
+      <div class="section-title" id="prices"><h2>الباقات</h2><span class="small muted">بالدولار، وبتقدر تدفع بنكك بالجنيه</span></div>
+      <div class="pk-grid">${PK.map(pkCard).join("") || `<div class="panel muted">الأسعار بتظهر هنا بعد ربط قاعدة البيانات.</div>`}</div>
+      <div class="section-title"><h2>بتاخد شنو</h2></div>
+      <div class="pk-grid">
+        <div class="panel"><h3>تقرير يومي</h3><p class="muted small">كم زول شاف، كم جاوب صاح، وكم واحد فتح واتساب محلك.</p></div>
+        <div class="panel"><h3>استهداف بالولاية</h3><p class="muted small">إعلانك يظهر لناس ولايتك بس، أو لكل السودان.</p></div>
+        <div class="panel"><h3>مراجعة قبل النشر</h3><p class="muted small">بنراجع كل إعلان خلال يوم، وما بنخلط إعلانك مع إعلانات نصب.</p></div>
+      </div>
+      <div class="section-title" id="auth"><h2>حساب المعلن</h2></div>
+      <div style="max-width:460px" id="authBox"></div>
+      <p class="small muted" style="margin-top:26px"><a href="#" data-doc="terms">الشروط والخصوصية</a> &nbsp;|&nbsp; <a href="index.html">للمشاهدين</a></p></div>`;
+    $$("[data-doc]", main).forEach((a) => (a.onclick = (e) => { e.preventDefault(); L.sheet(L.content.terms() + `<button class="btn ghost block" style="margin-top:16px" data-close>قفل</button>`); }));
+    L.renderAuth($("#authBox"), { role: "advertiser", page: "advertiser.html", onOpen: () => L.sheet(L.content.terms() + `<button class="btn ghost block" style="margin-top:16px" data-close>قفل</button>`) });
+  }
+  function pkCard(p, sel) {
+    const inner = `<span class="small muted">${esc(p.name)}</span>
+      <span class="price num">${L.usd(p.price_micros, 0)}</span>
+      <span class="per">${L.int(p.views)} مشاهدة مؤكدة، يعني ${perK(p)} لكل 1,000</span>
+      ${p.extras ? `<span class="small" style="color:var(--nile)">+ ${esc(p.extras)}</span>` : ""}`;
+    return sel === undefined ? `<div class="panel pk">${inner}</div>`
+      : `<label class="panel pk"><input type="radio" name="package_id" value="${esc(p.id)}" ${sel ? "checked" : ""}>${inner}</label>`;
+  }
+
+  /* ================= داخل الحساب ================= */
+  async function enterApp() {
+    if (entering || inApp) return;
+    entering = true;
+    try {
+      const d = await api.dashboard(); P = d.profile;
+      [S, PK] = await Promise.all([api.settings(), api.packages()]);
+    } catch (e) { entering = false; L.fail(e); return landing(); }
+    entering = false;
+    if (P.role === "viewer") {
+      main.innerHTML = `<div class="panel empty view" style="max-width:520px;margin:30px auto">${L.icon("eye")}<h3>ده حساب مشاهد</h3>
+        <p class="muted">الإيميل ده مسجّل كمشاهد. افتح حساب معلن بإيميل تاني، أو ارجع لصفحة المشاهدين.</p>
+        <div class="row" style="justify-content:center"><a class="btn" href="index.html">صفحة المشاهدين</a><button class="btn ghost" id="so">خروج</button></div></div>`;
+      $("#so").onclick = () => api.signOut();
+      return;
+    }
+    inApp = true;
+    document.body.classList.add("has-rail");
+    $("#drawer").classList.remove("hidden"); $("#menuBtn").classList.remove("hidden");
+    drawNav();
+    route();
+  }
+  function drawNav() {
+    $("#drawer").innerHTML = `<div class="who"><b>${esc(P.business_name || P.full_name || "حسابك")}</b><span class="small muted">${esc(P.email)}</span></div>
+      ${NAV.map((n) => n === "-" ? `<div class="sep"></div>` : `<button class="navlink" data-v="${n[0]}">${L.icon(n[1])}<span>${n[2]}</span></button>`).join("")}
+      <div class="foot"><button class="navlink" id="logout">${L.icon("out")}<span>خروج</span></button></div>`;
+    $$("#drawer [data-v]").forEach((b) => (b.onclick = () => go(b.dataset.v)));
+    $("#logout").onclick = async () => { L.drawer.close(); await api.signOut(); };
+  }
+  function markNav(v) { $$("#drawer [data-v]").forEach((b) => b.dataset.v === v ? b.setAttribute("aria-current", "page") : b.removeAttribute("aria-current")); }
+
+  async function route() {
+    if (!inApp) { if (location.hash === "#auth" || location.hash === "#prices") $(location.hash)?.scrollIntoView({ behavior: "smooth" }); return; }
+    const [v, id] = (location.hash || "#campaigns").slice(1).split("/");
+    const views = { campaigns, new: () => editor(null), edit: () => editor(id), c: () => detail(id), settings, pricing, rules, terms };
+    markNav(views[v] ? (v === "c" || v === "edit" ? "campaigns" : v) : "campaigns");
+    main.innerHTML = `<div class="spinner"></div>`;
+    try { await (views[v] || campaigns)(); } catch (e) { L.fail(e); main.innerHTML = `<div class="panel empty">${L.icon("x")}<h3>ما قدرنا نحمّل الصفحة</h3><p class="muted">${esc(L.errText(e))}</p><button class="btn" onclick="location.reload()">جرّب تاني</button></div>`; }
+    window.scrollTo(0, 0);
+  }
+
+  /* ---------- الحملات ---------- */
+  async function campaigns() {
+    const list = await api.myCampaigns();
+    const active = list.filter((c) => c.status === "active");
+    const views = list.reduce((a, c) => a + c.views_done, 0), clicks = list.reduce((a, c) => a + c.clicks, 0);
+    main.innerHTML = `<div class="view">
+      <div class="row between" style="margin-bottom:14px"><h1 style="margin:0">حملاتي</h1><button class="btn" data-go="new">${L.icon("plus").replace("<svg", '<svg style="width:18px;height:18px"')} حملة جديدة</button></div>
+      ${list.length ? `<div class="stats" style="margin-bottom:16px">
+        <div class="panel stat"><b class="num">${active.length}</b><span>حملة شغّالة</span></div>
+        <div class="panel stat"><b class="num">${L.int(views)}</b><span>مشاهدة مؤكدة</span></div>
+        <div class="panel stat"><b class="num">${L.int(clicks)}</b><span>فتحوا رابطك</span></div>
+        <div class="panel stat"><b class="num">${L.usd(list.reduce((a, c) => a + c.spent_micros, 0), 2)}</b><span>اتصرفت من الميزانية</span></div></div>
+        <div class="list">${list.map((c) => `<button class="panel camp" data-c="${esc(c.id)}">
+          ${c.media_url ? `<img src="${esc(c.media_url)}" alt="" loading="lazy">` : `<div class="ph"></div>`}
+          <div><div class="row between"><h3>${esc(c.title)}</h3>${L.statusChip(c.status)}</div>
+            <div class="small muted num" style="margin:2px 0 8px">${esc(c.code)}</div>
+            <div class="bar nile"><i style="width:${Math.min(100, (c.views_done / c.views_target) * 100)}%"></i></div>
+            <div class="row between small muted" style="margin-top:6px"><span class="num">${L.int(c.views_done)} / ${L.int(c.views_target)}</span><span>${c.status === "pending_payment" ? "كمّل الدفع عشان نراجعها" : c.status === "rejected" ? "شوف سبب الرفض" : ""}</span></div></div></button>`).join("")}</div>` :
+        `<div class="panel empty">${L.icon("megaphone")}<h3>لسه ما عندك حملات</h3><p class="muted">أول حملة بتاخد خمس دقايق: صورة، كلام قصير، وسؤال عن محلك.</p><button class="btn" data-go="new">ابدأ أول حملة</button></div>`}</div>`;
+    $$("[data-go]", main).forEach((b) => (b.onclick = () => go(b.dataset.go)));
+    $$("[data-c]", main).forEach((b) => (b.onclick = () => go("c/" + b.dataset.c)));
+  }
+
+  /* ---------- إنشاء وتعديل حملة ---------- */
+  async function editor(id) {
+    let c = null;
+    if (id) { c = (await api.myCampaigns()).find((x) => x.id === id); if (!c) throw new Error("LM_NOT_FOUND"); }
+    const opts = c ? c.options.slice() : ["", "", "", ""];
+    while (opts.length < 4) opts.push("");
+    const wa = c && /^https:\/\/wa\.me\/(\d+)/.exec(c.link_url || "");
+    main.innerHTML = `<div class="view">
+      <h1>${c ? "تعديل الحملة" : "حملة جديدة"}</h1>
+      <div class="two"><form class="panel" id="cf" novalidate>
+        <label class="field"><span>عنوان الإعلان</span><input class="input" name="title" maxlength="80" required value="${esc(c?.title || "")}" placeholder="مثلا: خصم 20% على العود"></label>
+        <label class="field"><span>نص الإعلان</span><textarea class="input" name="body" maxlength="600" placeholder="المعلومة المهمة: السعر، العنوان، المواعيد">${esc(c?.body || "")}</textarea><span class="hint"><span id="bodyN">0</span> / 600</span></label>
+        <div class="field"><span>صورة الإعلان</span>
+          <label class="drop" id="drop">${L.icon("plus").replace("<svg", '<svg style="width:28px;height:28px"')}<span id="dropT">${c?.media_url ? "غيّر الصورة" : "اختار صورة (أقل من 2 ميقا)"}</span>
+          <input type="file" accept="image/png,image/jpeg,image/webp" hidden id="file"></label></div>
+        <label class="field"><span>رقم واتساب المحل (اختياري)</span><input class="input ltr" name="wa" inputmode="tel" maxlength="20" placeholder="249912345678" value="${esc(wa ? wa[1] : "")}">
+          <span class="hint">بالرمز الدولي من غير + . المشاهد بيقدر يفتح واتساب محلك بعد ما يجاوب.</span></label>
+        <label class="field"><span>أو رابط صفحتك (اختياري)</span><input class="input ltr" name="link" maxlength="300" placeholder="https://" value="${esc(c && !wa ? c.link_url || "" : "")}"></label>
+        <div class="sep" style="height:1px;background:var(--line);margin:8px 0 16px"></div>
+        <label class="field"><span>السؤال عن الإعلان</span><input class="input" name="question" maxlength="160" required value="${esc(c?.question || "")}" placeholder="مثلا: كم نسبة الخصم؟"><span class="hint">إجابته لازم تكون واضحة في الصورة أو النص.</span></label>
+        <div class="field"><span>الخيارات، واختار الإجابة الصاح</span>
+          ${opts.map((o, i) => `<div class="opt-row"><input type="radio" name="correct" value="${i}" aria-label="الإجابة الصاح ${i + 1}" ${c ? (i === c.correct_index ? "checked" : "") : i === 0 ? "checked" : ""}>
+            <input class="input" data-opt="${i}" maxlength="60" value="${esc(o)}" placeholder="خيار ${i + 1}${i > 1 ? " (اختياري)" : ""}"></div>`).join("")}</div>
+        <label class="field"><span>منو يشوف الإعلان</span><select class="input" name="target_state"><option value="">كل السودان</option>
+          ${L.STATES.map((s) => `<option ${c?.target_state === s ? "selected" : ""}>${s}</option>`).join("")}</select></label>
+        ${c ? `<p class="small muted">الباقة: ${esc((PK.find((p) => p.id === c.package_id) || {}).name || c.package_id)}، <span class="num">${L.int(c.views_target)}</span> مشاهدة.</p>` :
+          `<div class="field"><span>الباقة</span><div class="pk-grid">${PK.map((p, i) => pkCard(p, i === 0)).join("")}</div></div>`}
+        <label class="row small" style="gap:8px;flex-wrap:nowrap;align-items:flex-start;margin:6px 0 14px"><input type="checkbox" name="ok" style="margin-top:6px">
+          <span>الإعلان ده لنشاط حقيقي، وما فيه مراهنات أو فوركس أو "استثمار" أو أي حاجة مخالفة <a href="#" id="rulesLink">لقواعد الإعلان</a>.</span></label>
+        <button class="btn block" type="submit">${c ? "حفظ التعديل" : "حفظ وكمّل للدفع"}</button>
+        <p class="small" style="color:var(--danger);margin-top:10px" id="err" aria-live="polite"></p>
+      </form>
+      <div class="sticky"><span class="small muted" style="display:block;margin:0 4px 8px">كيف بيشوفه المشاهد</span>
+        <div class="panel preview"><div class="pimg" id="pImg">${c?.media_url ? `<img src="${esc(c.media_url)}" alt="">` : "الصورة هنا"}</div>
+          <div class="pbody"><span class="small muted">${esc(P.business_name || P.full_name || "")}</span><h3 id="pT">${esc(c?.title || "عنوان الإعلان")}</h3><p class="muted small" id="pB" style="white-space:pre-line">${esc(c?.body || "")}</p>
+            <div style="border-top:1px solid var(--line);padding-top:12px;margin-top:8px"><b id="pQ">${esc(c?.question || "السؤال")}</b><div class="opts" id="pO" style="display:grid;gap:6px;margin-top:8px"></div></div></div></div></div>
+      </div></div>`;
+    const f = $("#cf"), F = (n) => f.elements.namedItem(n);
+    let mediaUrl = c?.media_url || "";
+    const upd = () => {
+      $("#pT").textContent = F("title").value || "عنوان الإعلان";
+      $("#pB").textContent = F("body").value; $("#bodyN").textContent = F("body").value.length;
+      $("#pQ").textContent = F("question").value || "السؤال";
+      $("#pO").innerHTML = $$("[data-opt]", f).filter((x) => x.value.trim()).map((x) => `<span class="chip ${F("correct").value === x.dataset.opt ? "ok" : ""}" style="justify-content:flex-start;padding:8px 12px">${esc(x.value)}</span>`).join("");
+    };
+    f.addEventListener("input", upd); f.addEventListener("change", upd); upd();
+    $("#rulesLink").onclick = (e) => { e.preventDefault(); L.sheet(`<h2>قواعد الإعلان</h2>${L.content.adRules()}<button class="btn ghost block" style="margin-top:16px" data-close>قفل</button>`); };
+    $("#file").onchange = async (e) => {
+      const file = e.target.files[0]; if (!file) return;
+      if (!/^image\/(png|jpeg|webp)$/.test(file.type)) return L.toast("الصورة لازم تكون PNG أو JPG أو WebP", "bad");
+      if (file.size > 2 * 1024 * 1024) return L.toast("الصورة أكبر من 2 ميقا. صغّرها وجرّب تاني.", "bad");
+      $("#dropT").textContent = "بيرفع الصورة...";
+      try { mediaUrl = await api.uploadMedia(file); $("#pImg").innerHTML = `<img src="${esc(mediaUrl)}" alt="">`; $("#dropT").textContent = "اترفعت. اضغط عشان تغيّرها"; }
+      catch (err) { L.fail(err); $("#dropT").textContent = "اختار صورة (أقل من 2 ميقا)"; }
+    };
+    f.onsubmit = async (e) => {
+      e.preventDefault();
+      const err = $("#err"); err.textContent = "";
+      const raw = $$("[data-opt]", f).map((x) => x.value.trim());
+      const correctRaw = Number(F("correct").value);
+      if (!raw[correctRaw]) return (err.textContent = "الإجابة الصاح لازم تكون خيار مكتوب.");
+      const options = raw.filter(Boolean);
+      const correct_index = raw.slice(0, correctRaw).filter(Boolean).length;
+      if (F("title").value.trim().length < 3) return (err.textContent = "اكتب عنوان أطول شوية.");
+      if (F("question").value.trim().length < 5) return (err.textContent = "اكتب السؤال.");
+      if (options.length < 2) return (err.textContent = "محتاج خيارين على الأقل.");
+      if (!mediaUrl && !F("body").value.trim()) return (err.textContent = "أضف صورة أو نص للإعلان.");
+      if (!F("ok").checked) return (err.textContent = "أكّد إن الإعلان ماشي مع القواعد.");
+      const digits = F("wa").value.replace(/\D/g, "");
+      let link = digits ? `https://wa.me/${digits}` : F("link").value.trim();
+      if (link && !/^https:\/\//i.test(link)) return (err.textContent = L.errText("LM_BAD_LINK"));
+      const p = { title: F("title").value.trim(), body: F("body").value.trim(), media_url: mediaUrl, link_url: link, question: F("question").value.trim(),
+        options, correct_index, target_state: F("target_state").value };
+      if (c) p.id = c.id; else p.package_id = (f.querySelector("input[name=package_id]:checked") || {}).value;
+      const btn = $("button[type=submit]", f); btn.disabled = true;
+      try { const r = await api.saveCampaign(p); L.toast(c ? "اتحفظ التعديل" : "اتحفظت الحملة. فاضل الدفع.", "ok"); go("c/" + r.id); }
+      catch (x) { err.textContent = L.errText(x); btn.disabled = false; }
+    };
+  }
+
+  /* ---------- تفاصيل حملة والدفع ---------- */
+  async function detail(id) {
+    const c = (await api.myCampaigns()).find((x) => x.id === id);
+    if (!c) throw new Error("LM_NOT_FOUND");
+    const [pays, raw] = await Promise.all([api.campaignPayments(id), ["active", "paused", "completed"].includes(c.status) || c.views_done ? api.campaignStats(id) : []]);
+    // نكمّل الأيام الفاضية بصفر عشان الرسم يكون 14 يوم
+    const byDay = Object.fromEntries((raw || []).map((r) => [String(r.day).slice(0, 10), r]));
+    const days = Array.from({ length: 14 }, (_, i) => { const d = new Date(Date.now() - (13 - i) * 864e5).toISOString().slice(0, 10); const r = byDay[d] || {}; return { day: d, views: Number(r.views || 0), label: L.dayName(d) }; });
+    const live = pays.filter((p) => p.status !== "rejected");
+    const needPay = ["pending_payment", "pending_review", "rejected"].includes(c.status) && !c.is_free && !pays.some((p) => p.status === "confirmed");
+    const usd = usdFromMicros(c.price_micros);
+    const sdg = S.sdg_per_usd > 0 ? Math.ceil(usd * S.sdg_per_usd) : null;
+    const ctr = c.views_done ? ((c.clicks / c.views_done) * 100).toFixed(1) : "0";
+    const acc = c.views_done + c.wrong_count ? Math.round((c.views_done / (c.views_done + c.wrong_count)) * 100) : 0;
+    main.innerHTML = `<div class="view">
+      <button class="btn ghost sm" data-go="campaigns" style="margin-bottom:12px">رجوع لحملاتي</button>
+      <div class="row between"><h1 style="margin:0">${esc(c.title)}</h1>${L.statusChip(c.status)}</div>
+      <p class="small muted num" style="margin:4px 0 14px">${esc(c.code)}</p>
+      ${c.status === "rejected" ? `<div class="panel" style="background:var(--danger-soft)"><b>سبب الرفض:</b> ${esc(c.reject_reason || "ما اتكتب سبب")}. عدّل الحملة وبنراجعها تاني.</div>` : ""}
+      ${c.status === "pending_review" && !needPay ? `<div class="panel" style="background:var(--nile-soft)">الدفع اتأكد. بنراجع الإعلان وبينزل خلال يوم.</div>` : ""}
+      ${c.status === "pending_review" && needPay && live.length ? `<div class="panel" style="background:var(--gold-soft)">استلمنا بيانات الدفع وبنتأكد منها. بعد التأكيد بنراجع الإعلان.</div>` : ""}
+
+      <div class="two" style="margin-top:12px"><div>
+        <div class="stats">
+          <div class="panel stat"><b class="num">${L.int(c.views_done)}</b><span>من ${L.int(c.views_target)} مشاهدة</span></div>
+          <div class="panel stat"><b class="num">${acc}%</b><span>جاوبوا صاح</span></div>
+          <div class="panel stat"><b class="num">${L.int(c.clicks)}</b><span>فتحوا رابطك (${ctr}%)</span></div>
+          <div class="panel stat"><b class="num">${L.usd(c.spent_micros, 2)}</b><span>من ${L.usd(c.price_micros, 2)}</span></div></div>
+        <div class="panel" style="margin-top:12px"><h3>المشاهدات في آخر 14 يوم</h3>${L.bars(days, "views", true)}</div>
+        ${needPay ? payBlock(c, usd, sdg) : ""}
+        ${pays.length ? `<div class="section-title"><h2>الدفعات</h2></div><div class="panel tbl-wrap"><table class="tbl"><tr><th>التاريخ</th><th>الطريقة</th><th>رقم العملية</th><th>الحالة</th></tr>
+          ${pays.map((p) => `<tr><td>${L.date(p.created_at)}</td><td>${p.method === "bankak" ? "بنكك" : "USDT"}</td><td class="num">${esc(p.reference)}</td><td>${L.statusChip(p.status)}${p.admin_note ? `<div class="small muted">${esc(p.admin_note)}</div>` : ""}</td></tr>`).join("")}</table></div>` : ""}
+      </div>
+      <div class="sticky">
+        <div class="panel preview"><div class="pimg">${c.media_url ? `<img src="${esc(c.media_url)}" alt="">` : ""}</div>
+          <div class="pbody"><h3>${esc(c.title)}</h3><p class="muted small" style="white-space:pre-line">${esc(c.body)}</p>
+          <dl class="kv small"><dt>السؤال</dt><dd>${esc(c.question)}</dd><dt>الإجابة</dt><dd>${esc(c.options[c.correct_index])}</dd>
+            <dt>الولاية</dt><dd>${esc(c.target_state || "كل السودان")}</dd>${c.link_url ? `<dt>الرابط</dt><dd class="num">${esc(c.link_url)}</dd>` : ""}</dl></div></div>
+        <div class="row" style="margin-top:12px">
+          ${["pending_payment", "pending_review", "rejected"].includes(c.status) ? `<button class="btn ghost" data-go="edit/${esc(c.id)}">تعديل الإعلان</button>` : ""}
+          ${c.status === "active" ? `<button class="btn ghost" id="pause">إيقاف مؤقت</button>` : ""}
+          ${c.status === "paused" ? `<button class="btn ok" id="resume">تشغيل تاني</button>` : ""}</div>
+      </div></div></div>`;
+    $$("[data-go]", main).forEach((b) => (b.onclick = () => go(b.dataset.go)));
+    $$("[data-copy]", main).forEach((b) => (b.onclick = (e) => { e.preventDefault(); L.copy(b.dataset.copy); }));
+    const pz = $("#pause"), rs = $("#resume");
+    if (pz) pz.onclick = async () => { try { await api.setPaused(c.id, true); L.toast("الحملة وقفت مؤقتا", "ok"); detail(id); } catch (e) { L.fail(e); } };
+    if (rs) rs.onclick = async () => { try { await api.setPaused(c.id, false); L.toast("الحملة شغّالة", "ok"); detail(id); } catch (e) { L.fail(e); } };
+    const pf = $("#payForm");
+    if (pf) {
+      let m = "bankak";
+      const paint = () => {
+        $$("[data-pm]", pf).forEach((b) => b.setAttribute("aria-pressed", b.dataset.pm === m));
+        $$("[data-for]", main).forEach((x) => x.classList.toggle("hidden", x.dataset.for !== m));
+        $("#refLabel").textContent = m === "bankak" ? "رقم العملية في إشعار بنكك" : "رقم المعاملة (TxID)";
+      };
+      $$("[data-pm]", pf).forEach((b) => (b.onclick = () => { m = b.dataset.pm; paint(); }));
+      paint();
+      pf.onsubmit = async (e) => {
+        e.preventDefault();
+        const ref = pf.elements.namedItem("reference").value.trim();
+        if (ref.length < 4) return L.toast("اكتب رقم العملية كامل", "bad");
+        const btn = $("button[type=submit]", pf); btn.disabled = true;
+        try { await api.submitPayment(c.id, m, usd, m === "bankak" ? sdg : null, ref); L.toast("استلمنا بيانات الدفع. بنتأكد منها ونراجع الإعلان.", "ok"); detail(id); }
+        catch (x) { L.fail(x); btn.disabled = false; }
+      };
+    }
+  }
+  function payBlock(c, usd, sdg) {
+    const bankOk = S.bankak_account, usdtOk = S.usdt_address;
+    return `<div class="section-title"><h2>الدفع</h2><span class="money num" style="font-size:26px">${L.usd(c.price_micros, 2)}</span></div>
+      <div class="pay-box">
+        <form id="payForm">
+          <div class="seg" role="group" aria-label="طريقة الدفع" style="margin-bottom:14px"><button type="button" data-pm="bankak">بنكك</button><button type="button" data-pm="usdt">USDT</button></div>
+          <div data-for="bankak">${bankOk ? `<p>حوّل <b class="num">${sdg ? L.int(sdg) + " جنيه" : "قيمة الباقة بالجنيه"}</b> على الحساب ده:</p>
+            <div class="copybox" style="margin-bottom:8px;background:var(--surface)"><code>${esc(S.bankak_account)}</code><button class="btn sm soft" data-copy="${esc(S.bankak_account)}">نسخ</button></div>
+            <p class="small">باسم <b>${esc(S.bankak_name || "")}</b>. اكتب <b class="num">${esc(c.code)}</b> في خانة التعليق.</p>` :
+            `<p class="small muted">الدفع ببنكك لسه ما اتفعّل. استخدم USDT أو تواصل معانا.</p>`}</div>
+          <div data-for="usdt">${usdtOk ? `<p>أرسل <b class="num">${usd.toFixed(2)} USDT</b> على شبكة <b>${esc(S.usdt_network)}</b> للعنوان ده:</p>
+            <div class="copybox" style="margin-bottom:8px;background:var(--surface)"><code>${esc(S.usdt_address)}</code><button class="btn sm soft" data-copy="${esc(S.usdt_address)}">نسخ</button></div>
+            <p class="small">تأكد من الشبكة. تحويل على شبكة غلط بيضيع.</p>` : `<p class="small muted">الدفع بـ USDT لسه ما اتفعّل.</p>`}</div>
+          <label class="field" style="margin-top:12px"><span id="refLabel"></span><input class="input ltr" name="reference" maxlength="120" required></label>
+          <button class="btn block" type="submit">أرسلت التحويل</button>
+          <p class="small muted" style="margin:10px 0 0">بنتأكد من وصول المبلغ يدويا، وبعدها بنراجع الإعلان. غالبا خلال يوم.</p>
+        </form></div>`;
+  }
+
+  /* ---------- الإعدادات وصفحات ثابتة ---------- */
+  async function settings() {
+    main.innerHTML = `<div class="view" style="max-width:560px"><h1>الإعدادات</h1>
+      <form class="panel" id="pf"><h3>بيانات المحل</h3>
+        <label class="field"><span>اسم المحل أو الشركة</span><input class="input" name="business_name" maxlength="80" value="${esc(P.business_name || "")}"></label>
+        <label class="field"><span>اسمك</span><input class="input" name="full_name" maxlength="80" value="${esc(P.full_name || "")}"></label>
+        <label class="field"><span>رقم واتساب للتواصل</span><input class="input ltr" name="phone" maxlength="20" value="${esc(P.phone || "")}"></label>
+        <button class="btn" type="submit">حفظ</button></form>
+      <div class="panel"><h3>الحساب</h3><dl class="kv"><dt>الإيميل</dt><dd class="num">${esc(P.email)}</dd></dl>
+        <div class="row" style="margin-top:14px"><button class="btn ghost" id="pw">تغيير كلمة السر</button><button class="btn warn" id="out">خروج</button></div></div></div>`;
+    $("#pf").onsubmit = async (e) => {
+      e.preventDefault();
+      try { await api.updateProfile(Object.fromEntries(new FormData(e.target))); P = (await api.dashboard()).profile; drawNav(); markNav("settings"); L.toast("اتحفظت البيانات", "ok"); } catch (x) { L.fail(x); }
+    };
+    $("#pw").onclick = () => L.recoveryForm();
+    $("#out").onclick = () => api.signOut();
+  }
+  function pricing() {
+    main.innerHTML = `<div class="view"><h1>الأسعار وكيف بنحسب</h1>
+      <div class="pk-grid">${PK.map((p) => pkCard(p)).join("")}</div>
+      <div class="panel" style="margin-top:14px;max-width:680px">
+        <h3>المشاهدة المؤكدة يعني شنو؟</h3>
+        <ol class="doc"><li>المشاهد بيفضل في إعلانك ${15} ثانية والعداد شغّال (لو قفل الصفحة العداد بيقيف).</li>
+          <li>بعدها بيجاوب سؤالك. الإجابة الغلط ما بتتحسب عليك.</li>
+          <li>الزول الواحد بيشوف إعلانك مرة واحدة في اليوم بس.</li>
+          <li>لو اكتشفنا حساب بيغش، بنلغي مشاهداته ونرجّعها لميزانيتك.</li></ol>
+        <p class="muted small" style="margin-top:12px">الحملة بتقيف براها لما تكمل عدد المشاهدات. تقدر توقفها مؤقتا في أي وقت.</p></div></div>`;
+  }
+  function rules() { main.innerHTML = `<div class="view panel" style="max-width:680px"><h1>قواعد الإعلان</h1>${L.content.adRules()}</div>`; }
+  function terms() { main.innerHTML = `<div class="view panel" style="max-width:680px">${L.content.terms()}</div>`; }
+
+  /* ================= التشغيل ================= */
+  (async () => {
+    api = await L.ready;
+    api.onAuth((ev) => {
+      if (ev === "PASSWORD_RECOVERY") { L.recoveryForm(); return; }
+      if (ev === "SIGNED_IN" && !inApp) { if (["#auth", "#prices"].includes(location.hash)) history.replaceState(null, "", "#campaigns"); enterApp(); }
+      if (ev === "SIGNED_OUT") { inApp = false; P = null; history.replaceState(null, "", location.pathname); landing(); }
+    });
+    const s = await api.session().catch(() => null);
+    if (s) enterApp(); else landing();
+  })();
+})();
+</script>
+</body>
+</html>
